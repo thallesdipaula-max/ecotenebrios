@@ -88,6 +88,45 @@
                 "priceCurrency": "BRL",
                 "availability": "https://schema.org/InStock"
               }
+            },
+            {
+              "@type": "Product",
+              "position": 4,
+              "name": "Combo Besouros Reprodutores + Pupas",
+              "image": "https://ecotenebrios.com.br/assets/images/capa_como_criar.webp",
+              "description": "Besouros adultos e pupas selecionadas de Tenebrio molitor para iniciar sua colônia com postura de ovos já na primeira semana.",
+              "offers": {
+                "@type": "Offer",
+                "price": "54.90",
+                "priceCurrency": "BRL",
+                "availability": "https://schema.org/InStock"
+              }
+            },
+            {
+              "@type": "Product",
+              "position": 5,
+              "name": "Substrato Nobre Pronto (1 kg)",
+              "image": "https://ecotenebrios.com.br/assets/images/comparativo_substrato.webp",
+              "description": "Mistura balanceada de farelo de trigo e aveia em flocos finos para criação limpa e nutritiva de tenébrios.",
+              "offers": {
+                "@type": "Offer",
+                "price": "24.90",
+                "priceCurrency": "BRL",
+                "availability": "https://schema.org/InStock"
+              }
+            },
+            {
+              "@type": "Product",
+              "position": 6,
+              "name": "Frass de Tenébrio — Adubo Orgânico (500g)",
+              "image": "https://ecotenebrios.com.br/assets/images/capa_frass.webp",
+              "description": "Adubo orgânico natural peneirado (NPK 3,3 · 2,8 · 2,3) rico em quitina para hortas, mudas e vasos.",
+              "offers": {
+                "@type": "Offer",
+                "price": "24.90",
+                "priceCurrency": "BRL",
+                "availability": "https://schema.org/InStock"
+              }
             }
           ]
         }
@@ -247,6 +286,84 @@
                         </div>
                     </article>
 
+                    <!-- Produto 4: Combo Besouros Reprodutores + Pupas -->
+                    <article class="product-order-card-pro" id="card-besouros">
+                        <span class="product-card-badge" style="background: #5C6B57;">🥚 Pule 60 Dias</span>
+                        <div class="product-card-image-wrap">
+                            <img src="../assets/images/capa_como_criar.webp" alt="Combo Besouros Reprodutores e Pupas de Tenébrio" loading="lazy">
+                        </div>
+                        <div>
+                            <h2 class="product-card-title">Besouros Reprodutores + Pupas</h2>
+                            <div class="product-price-block">
+                                <span class="product-price-main">R$ 54,90</span>
+                                <span class="product-price-sub">/ colônia reprodutiva</span>
+                            </div>
+                            <ul class="product-specs-list">
+                                <li>⚡ <strong>Postura imediata:</strong> comece já na fase de reprodução</li>
+                                <li>🪲 Besouros jovens e pupas selecionadas de alto vigor</li>
+                                <li>📦 Embalagem ventilada com garantia de chegada viva</li>
+                                <li>🏭 Ideal para quem está montando criação em casa</li>
+                            </ul>
+                        </div>
+                        <div class="stepper-control-pro">
+                            <button type="button" class="stepper-btn-pro" onclick="updateQty('besouros', -1)" aria-label="Diminuir quantidade">−</button>
+                            <span class="stepper-count-pro" id="qty-besouros">0</span>
+                            <button type="button" class="stepper-btn-pro" onclick="updateQty('besouros', 1)" aria-label="Aumentar quantidade">+</button>
+                        </div>
+                    </article>
+
+                    <!-- Produto 5: Substrato Nobre Pronto (1 kg) -->
+                    <article class="product-order-card-pro" id="card-substrato">
+                        <span class="product-card-badge" style="background: #9C7A4C;">🌾 Cama Pronta</span>
+                        <div class="product-card-image-wrap">
+                            <img src="../assets/images/comparativo_substrato.webp" alt="Substrato Nobre Pronto 1kg para Tenébrios" loading="lazy">
+                        </div>
+                        <div>
+                            <h2 class="product-card-title">Substrato Nobre Pronto (1 kg)</h2>
+                            <div class="product-price-block">
+                                <span class="product-price-main">R$ 24,90</span>
+                                <span class="product-price-sub">/ pacote 1 kg</span>
+                            </div>
+                            <ul class="product-specs-list">
+                                <li>🌾 Proporção ideal: farelo de trigo + aveia em flocos finos</li>
+                                <li>🧼 Seco, peneirado e livre de ácaros ou umidade</li>
+                                <li>🔄 Perfeito para partida de colônia ou reposição mensal</li>
+                                <li>📦 Vai no mesmo frete do seu kit de larvas ou matrizes</li>
+                            </ul>
+                        </div>
+                        <div class="stepper-control-pro">
+                            <button type="button" class="stepper-btn-pro" onclick="updateQty('substrato', -1)" aria-label="Diminuir quantidade">−</button>
+                            <span class="stepper-count-pro" id="qty-substrato">0</span>
+                            <button type="button" class="stepper-btn-pro" onclick="updateQty('substrato', 1)" aria-label="Aumentar quantidade">+</button>
+                        </div>
+                    </article>
+
+                    <!-- Produto 6: Frass de Tenébrio (500g) -->
+                    <article class="product-order-card-pro" id="card-frass">
+                        <span class="product-card-badge" style="background: #4F6D4A;">🌱 Adubo Orgânico</span>
+                        <div class="product-card-image-wrap">
+                            <img src="../assets/images/capa_frass.webp" alt="Frass de Tenébrio Adubo Orgânico 500g" loading="lazy">
+                        </div>
+                        <div>
+                            <h2 class="product-card-title">Frass de Tenébrio — Adubo (500g)</h2>
+                            <div class="product-price-block">
+                                <span class="product-price-main">R$ 24,90</span>
+                                <span class="product-price-sub">/ pacote 500g</span>
+                            </div>
+                            <ul class="product-specs-list">
+                                <li>🌿 NPK natural (3,3 · 2,8 · 2,3) de liberação gradual</li>
+                                <li>🛡️ Rico em quitina para ativar defesa natural das plantas</li>
+                                <li>🪴 Excelente para hortas, mudas, vasos e flores</li>
+                                <li>♻️ Subproduto puro do nosso manejo artesanal</li>
+                            </ul>
+                        </div>
+                        <div class="stepper-control-pro">
+                            <button type="button" class="stepper-btn-pro" onclick="updateQty('frass', -1)" aria-label="Diminuir quantidade">−</button>
+                            <span class="stepper-count-pro" id="qty-frass">0</span>
+                            <button type="button" class="stepper-btn-pro" onclick="updateQty('frass', 1)" aria-label="Aumentar quantidade">+</button>
+                        </div>
+                    </article>
+
                 </div>
 
                 <!-- Bloco de Modalidade de Envio e Dados Rápidos -->
@@ -258,7 +375,7 @@
                             <input type="radio" name="shippingOpt" id="radio-sp" checked style="margin-top: 3px;">
                             <div>
                                 <h4>📍 Estado de São Paulo (SP)</h4>
-                                <p><strong>Frete Grátis</strong> no Kit Premium com embalagem térmica climatizada.</p>
+                                <p><strong>Frete Grátis</strong> em pedidos a partir de R$ 49,90 com embalagem térmica climatizada.</p>
                             </div>
                         </div>
 
@@ -452,6 +569,27 @@
                 shortName: 'Minhocas Californianas (50un)',
                 price: 39.90,
                 payLink: 'https://link.infinitepay.io/raissa-sarles/VC1DLTEtSQ-RCdQTtivbb-39,90'
+            },
+            besouros: {
+                id: 'besouros',
+                name: 'Besouros Reprodutores + Pupas',
+                shortName: 'Besouros + Pupas',
+                price: 54.90,
+                payLink: null
+            },
+            substrato: {
+                id: 'substrato',
+                name: 'Substrato Nobre Pronto (1 kg)',
+                shortName: 'Substrato Nobre (1 kg)',
+                price: 24.90,
+                payLink: null
+            },
+            frass: {
+                id: 'frass',
+                name: 'Frass de Tenébrio — Adubo Orgânico (500g)',
+                shortName: 'Frass Adubo (500g)',
+                price: 24.90,
+                payLink: null
             }
         };
 
@@ -460,7 +598,10 @@
             quantities: {
                 vivo: 0,
                 desidratado: 0,
-                minhoca: 0
+                minhoca: 0,
+                besouros: 0,
+                substrato: 0,
+                frass: 0
             },
             shipping: 'sp' // 'sp', 'sulsudeste', 'brasil' ou 'local'
         };
@@ -634,7 +775,9 @@
             const shipLabelEl = document.getElementById('calcShippingLabel');
             if (shipLabelEl) {
                 if (state.shipping === 'sp') {
-                    shipLabelEl.innerText = 'Estado de SP (Frete Grátis no Kit)';
+                    shipLabelEl.innerText = finalTotal >= 49.90
+                        ? 'Estado de SP (Frete Grátis 🎉)'
+                        : 'Estado de SP (Grátis a partir de R$ 49,90)';
                 } else if (state.shipping === 'sulsudeste') {
                     shipLabelEl.innerText = finalTotal >= 100 
                         ? 'Sul/Sudeste (Frete Grátis 🎉)' 
@@ -650,10 +793,10 @@
             const btnMaster = document.getElementById('btnMasterWhatsApp');
             btnMaster.disabled = totalItems === 0;
 
-            // Opção de Link Direto InfinitePay (exclusivo para SP onde frete do Kit é 100% grátis)
+            // Opção de Link Direto InfinitePay (exclusivo para SP onde frete >= R$ 49,90 é grátis e item possui link direto)
             const payBlock = document.getElementById('infinitePaySingleBlock');
             const payBtn = document.getElementById('btnInfinitePayDirect');
-            if (totalItems === 1 && itemsList.length === 1 && state.shipping === 'sp') {
+            if (totalItems === 1 && itemsList.length === 1 && state.shipping === 'sp' && itemsList[0].payLink) {
                 payBlock.style.display = 'block';
                 payBtn.href = itemsList[0].payLink;
                 payBtn.innerHTML = `<span>💳 Pagar ${itemsList[0].shortName} Online (${formatBRL(itemsList[0].unitPrice)})</span>`;
@@ -706,7 +849,9 @@
 
             let shippingStr = '';
             if (state.shipping === 'sp') {
-                shippingStr = 'Estado de São Paulo (Frete Grátis no Kit Premium)';
+                shippingStr = finalTotal >= 49.90
+                    ? 'Estado de São Paulo (FRETE GRÁTIS ATIVADO - Pedido >= R$ 49,90)'
+                    : 'Estado de São Paulo (Pedido abaixo de R$ 49,90 - Frete a combinar)';
             } else if (state.shipping === 'sulsudeste') {
                 shippingStr = finalTotal >= 100 
                     ? 'Sul e Sudeste (FRETE GRÁTIS ATIVADO - Pedido acima de R$ 100)' 
