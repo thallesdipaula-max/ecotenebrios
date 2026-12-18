@@ -31,7 +31,7 @@
     });
     </script>
     <noscript>
-      <img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=1006621321781390&ev=Purchase&noscript=1"/>
+      <img alt="tr?id=1006621321781390&amp;ev=Purchase&amp;noscript=1" height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=1006621321781390&ev=Purchase&noscript=1"/>
     </noscript>
 
     <style>
@@ -182,12 +182,12 @@
 
     <main class="success-page">
         <div class="success-container">
-            <div class="success-icon">🎉</div>
+            <div class="success-icon"></div>
             <h1 class="success-title">Obrigado pela sua compra!</h1>
             <p class="success-text">O pagamento do seu <strong>Kit Premium Ecotenébrios</strong> foi processado com sucesso. O petisco favorito do seu pet está quase a caminho!</p>
             
             <div class="address-box">
-                <h2>⚠️ Passo Final Obrigatório</h2>
+                <h2>Passo Final Obrigatório</h2>
                 <p>Por favor, preencha os dados do seu endereço de entrega abaixo. Ao clicar em enviar, os dados serão formatados automaticamente e abriremos o seu WhatsApp para você nos enviar a mensagem em 1 clique.</p>
             </div>
 
@@ -244,7 +244,7 @@
 
     <footer class="footer">
         <div class="footer-bottom" style="margin-top: 0; padding-top: 0; text-align: center;">
-            <p>&copy; 2024 Ecotenébrios. Todos os direitos reservados.</p>
+            <p>&copy; 2026 Ecotenébrios. Todos os direitos reservados.</p>
         </div>
     </footer>
 
@@ -272,14 +272,14 @@
         const reference = document.getElementById('reference').value.trim();
         
         let message = `Olá Raíssa! Acabei de adquirir o Kit Premium Ecotenébrios e aqui estão os dados para a entrega:\n\n` +
-                      `👤 *Nome:* ${name}\n` +
-                      `📍 *Endereço:* ${street}, Nº ${number}\n` +
-                      `🏡 *Bairro:* ${neighborhood}\n` +
-                      `🏙️ *Cidade:* ${city} - ${state}\n` +
-                      `📬 *CEP:* ${cep}`;
+                      `*Nome:* ${name}\n` +
+                      `*Endereço:* ${street}, Nº ${number}\n` +
+                      `*Bairro:* ${neighborhood}\n` +
+                      `*Cidade:* ${city} - ${state}\n` +
+                      `*CEP:* ${cep}`;
                       
         if (reference) {
-            message += `\n🔍 *Ponto de Referência:* ${reference}`;
+            message += `\n*Ponto de Referência:* ${reference}`;
         }
         
         const encodedMessage = encodeURIComponent(message);
