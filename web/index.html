@@ -13,7 +13,6 @@
     <meta name="robots" content="index, follow">
     <meta name="theme-color" content="#6B8E71">
     <link rel="canonical" href="https://ecotenebrios.com.br/" />
-    <link rel="preconnect" href="https://cdn.jsdelivr.net">
     <link rel="preconnect" href="https://connect.facebook.net">
     <link rel="preload" href="./assets/images/hero-raissa-tenebrios.webp" as="image" fetchpriority="high">
     <meta name="google-site-verification" content="2i4s8L3_40qozv9sEj4n7zXH-IPSSSU5tgehxaDW0kw" />
@@ -321,14 +320,9 @@
             }
         }
     </style>
-    <link rel="preload" href="./css/style.css?v=20261217" as="style" onload="this.onload=null;this.rel='stylesheet'">
+    <link rel="preload" href="./css/style.css?v=20261217d" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript>
-        <link rel="stylesheet" href="./css/style.css?v=20261217">
-    </noscript>
-    <link rel="preload" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.2/src/regular/style.css" as="style"
-        onload="this.onload=null;this.rel='stylesheet'">
-    <noscript>
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.2/src/regular/style.css">
+        <link rel="stylesheet" href="./css/style.css?v=20261217d">
     </noscript>
 
     <!-- SEO: Dados Estruturados Google (Schema.org LocalBusiness) -->
@@ -587,16 +581,24 @@
         <a href="./index.html" aria-label="Página inicial Ecotenébrios">
             <img src="./assets/images/logo.webp" alt="Logo Ecotenébrios" class="header-logo" width="500" height="500">
         </a>
-        <nav class="header-nav" aria-label="Navegação principal">
+        <nav class="header-nav" id="mobileNavMenu" aria-label="Navegação principal">
             <a href="#produtos-vitrine">Vitrine</a>
-            <a href="#por-especie">Por Espécie</a>
-            <a href="./recomendados/">Recomendados</a>
-            <a href="./blog/">Guias &amp; Blog</a>
             <a href="./entrega-tatui-e-regiao/">Tatuí e Região</a>
+            <a href="./blog/">Guias &amp; Blog</a>
+            <a href="./recomendados/">Recomendados</a>
         </nav>
-        <a href="./comprar/" class="btn btn-primary header-cta-btn">
-            Montar Pedido
-        </a>
+        <div class="header-actions">
+            <a href="./comprar/" class="btn btn-primary header-cta-btn">
+                Montar Pedido
+            </a>
+            <button type="button" class="mobile-menu-toggle" id="mobileMenuToggle" aria-expanded="false" aria-controls="mobileNavMenu" aria-label="Abrir menu">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <line x1="3" y1="12" x2="21" y2="12"></line>
+                    <line x1="3" y1="18" x2="21" y2="18"></line>
+                </svg>
+            </button>
+        </div>
     </header>
 
     <main>
@@ -702,7 +704,7 @@
                             </div>
                             <ul class="carousel-specs-list">
                                 <li>Zero trabalho: não foge e não faz sujeira</li>
-                                <li>50% proteína pura para aves, répteis e roedores</li>
+                                <li>50% proteína pura para aves, répteis, hamsters e ouriços</li>
                                 <li>Ajuda na muda de penas e energia diária</li>
                                 <li>Dura 6 meses em pote selado na despensa</li>
                             </ul>
@@ -884,65 +886,6 @@
             </div>
         </section>
 
-        <!-- Segmented Pets Section -->
-        <section class="pet-segments" id="por-especie">
-            <div class="container">
-                <h2 class="section-title">Alimentação Recomendada por Espécie de Pet Exótico</h2>
-                <p class="section-subtitle">Escolha o seu pet para ver a alimentação recomendada:</p>
-                <div class="pet-grid">
-                    <a href="https://wa.me/5515981098418?text=Olá!%20Tenho%20um%20Gecko%20Leopardo%20e%20gostaria%20de%20indicação%20de%20alimentação%20natural."
-                        class="pet-segment-card" target="_blank" rel="noopener">
-                        <div class="pet-icon"><img src="./assets/images/gecko-leopardo.webp" alt="Gecko Leopardo"
-                                loading="lazy" width="64" height="64" style="object-position: 70% 25%;"></div>
-                        <h3>Gecko Leopardo</h3>
-                        <span class="pet-tag">Répteis</span>
-                    </a>
-                    <a href="https://wa.me/5515981098418?text=Olá!%20Tenho%20um%20Dragão%20Barbudo%20(Pogona)%20e%20gostaria%20de%20indicação%20de%20alimentação%20natural."
-                        class="pet-segment-card" target="_blank" rel="noopener">
-                        <div class="pet-icon"><img src="./assets/images/dragao-barbudo-pogona.webp"
-                                alt="Dragão Barbudo (Pogona)" loading="lazy" width="64" height="64"
-                                style="object-position: 50% 20%;"></div>
-                        <h3>Dragão Barbudo (Pogona)</h3>
-                        <span class="pet-tag">Répteis</span>
-                    </a>
-                    <a href="https://wa.me/5515981098418?text=Olá!%20Tenho%20um%20Ouriço%20Pigmeu%20e%20gostaria%20de%20indicação%20de%20alimentação%20natural."
-                        class="pet-segment-card" target="_blank" rel="noopener">
-                        <div class="pet-icon"><img src="./assets/images/ourico-pigmeu.webp" alt="Ouriço Pigmeu"
-                                loading="lazy" width="64" height="64" style="object-position: 35% 50%;"></div>
-                        <h3>Ouriço Pigmeu</h3>
-                        <span class="pet-tag">Mamíferos</span>
-                    </a>
-                    <a href="https://wa.me/5515981098418?text=Olá!%20Tenho%20um%20Hamster%20e%20gostaria%20de%20indicação%20de%20alimentação%20natural."
-                        class="pet-segment-card" target="_blank" rel="noopener">
-                        <div class="pet-icon"><img src="./assets/images/hamster.webp" alt="Hamster" loading="lazy"
-                                width="64" height="64" style="object-position: 50% 30%;"></div>
-                        <h3>Hamster / Roedores</h3>
-                        <span class="pet-tag">Mamíferos</span>
-                    </a>
-                    <a href="https://wa.me/5515981098418?text=Olá!%20Tenho%20um%20Ferret%20e%20gostaria%20de%20indicação%20de%20alimentação%20natural."
-                        class="pet-segment-card" target="_blank" rel="noopener">
-                        <div class="pet-icon"><img src="./assets/images/ferret.webp" alt="Ferret" loading="lazy"
-                                width="64" height="64" style="object-position: 55% 20%;"></div>
-                        <h3>Ferret</h3>
-                        <span class="pet-tag">Mamíferos</span>
-                    </a>
-                    <a href="https://wa.me/5515981098418?text=Olá!%20Tenho%20uma%20Calopsita%20e%20gostaria%20de%20indicação%20de%20alimentação%20natural."
-                        class="pet-segment-card" target="_blank" rel="noopener">
-                        <div class="pet-icon"><img src="./assets/images/calopsita.webp" alt="Calopsita" loading="lazy"
-                                width="64" height="64" style="object-position: 40% 25%;"></div>
-                        <h3>Calopsita / Aves</h3>
-                        <span class="pet-tag">Aves</span>
-                    </a>
-                    <a href="./blog/melhor-isca-viva-para-pesca-em-pesqueiro/" class="pet-segment-card">
-                        <div class="pet-icon"><img src="./assets/images/capa_isca_pesqueiro.webp"
-                                alt="Isca Viva para Pesca" loading="lazy" width="64" height="64"></div>
-                        <h3>Pesca &amp; Pesqueiros</h3>
-                        <span class="pet-tag">Isca Viva</span>
-                    </a>
-                </div>
-            </div>
-        </section>
-
         <!-- Bloco Compacto: Seleção da Raíssa (/recomendados/) -->
         <section class="selecao-raissa-section" aria-label="Itens recomendados pela Raíssa">
             <div class="selecao-raissa-card">
@@ -952,75 +895,55 @@
                     <p>Além dos alimentos vivos e desidratados da nossa criação, reunimos os insumos e equipamentos que
                         usamos e indicamos no dia a dia.</p>
                     <div class="selecao-raissa-pills">
-                        <span class="selecao-raissa-pill">🐛 Criação: Farelo, Gaveteiro, Peneira &amp;
-                            Termohigrômetro</span>
-                        <span class="selecao-raissa-pill">🐦 Aves: Comedouro, Extrusada &amp; Osso de Siba</span>
-                        <span class="selecao-raissa-pill">Répteis: Terrário, UVB, Aquecimento e Cálcio D3</span>
-                    </div>
+<a class="selecao-raissa-pill" href="./recomendados/#criacao">Criação: Farelo, Gaveteiro e Peneira</a>
+<a class="selecao-raissa-pill" href="./recomendados/#aves">Aves: Gaiola, Poleiro e Rações</a>
+<a class="selecao-raissa-pill" href="./recomendados/#repteis">Répteis: Terrário, UVB e Cálcio D3</a>
+<a class="selecao-raissa-pill" href="./recomendados/#roedores">Roedores: Gaiola Twister, Maravalha e Roda</a>
+<a class="selecao-raissa-pill" href="./recomendados/#peixes">Peixes: Anticloro, Teste de pH e Filtro</a>
+</div>
                 </div>
                 <div class="selecao-raissa-cta">
                     <a href="./recomendados/" class="btn-hero-primary">
                         Ver Seleção Completa →
                     </a>
-                    <small>19 itens selecionados • Entrega pelo Mercado Livre</small>
+                    <small>49 itens selecionados • Entrega pelo Mercado Livre</small>
                 </div>
             </div>
         </section>
 
-        <!-- How It Works Section (Onboarding) -->
-        <section class="how-it-works">
-            <div class="container">
-                <h2 class="section-title">Como a Ecotenébrios Funciona</h2>
-                <p class="section-subtitle">Garantimos a melhor experiência de alimentação viva do manejo ao seu pet.
-                </p>
-                <div class="steps-grid">
-                    <div class="step-card">
-                        <div class="step-number">1</div>
-                        <h3>Manejo Rigoroso</h3>
-                        <p>Os insetos são criados de forma artesanal, alimentados com substrato limpo de alta qualidade
-                            e vegetais frescos (gut loading).</p>
-                    </div>
-                    <div class="step-card">
-                        <div class="step-number">2</div>
-                        <h3>Envio Climatizado</h3>
-                        <p>Embalagem exclusiva com respiro e controle térmico adequado para garantir que as larvas
-                            resistam à viagem.</p>
-                    </div>
-                    <div class="step-card">
-                        <div class="step-number">3</div>
-                        <h3>Garantia Viva</h3>
-                        <p>Seus tenébrios chegam vivos e ativos. Caso ocorra qualquer problema no transporte, damos
-                            suporte imediato via WhatsApp.</p>
-                    </div>
+        <!-- Linha Editorial: Do Criadouro até o Pote do Seu Pet -->
+        <section class="editorial-journey-section" id="como-funciona">
+            <div class="editorial-journey-inner">
+                <div class="editorial-journey-header">
+                    <span class="blog-offer-eyebrow">Manejo Artesanal em Tatuí, SP • Do Criadouro até a Sua Casa</span>
+                    <h2>Do criadouro da Raíssa até o pote do seu pet</h2>
+                    <p>Sem estoque velho de prateleira: alimentação natural viva de tenébrios e minhocas separada sob demanda para chegar ativa, limpa e nutritiva.</p>
                 </div>
-            </div>
-        </section>
 
-        <!-- Benefits Section -->
-        <section class="benefits">
-            <h2>Diferenciais e Benefícios da Alimentação Natural Ecotenébrios</h2>
-            <div class="benefits-grid">
-                <div class="benefit-card">
-                    <div class="benefit-icon"><i class="ph ph-lightning"></i></div>
-                    <h3>Poder da Proteína</h3>
-                    <p>Ômega 6 e 9 em alta concentração. Formação de músculos, plumagem forte e sistema imunológico
-                        fortalecido.</p>
+                <div class="editorial-steps-grid">
+                    <div class="step-card editorial-step">
+                        <span class="editorial-step-tag">PASSO 01</span>
+                        <h3>Monte seu pedido com segurança</h3>
+                        <p>Escolha seus potes ou combo com até 10% OFF na <a href="./comprar/">loja online</a> e pague no Pix ou Cartão via Mercado Pago — ou combine entrega rápida em Tatuí e região.</p>
+                    </div>
+
+                    <div class="step-card editorial-step">
+                        <span class="editorial-step-tag">PASSO 02</span>
+                        <h3>Lote fresco nutrido antes do envio</h3>
+                        <p>A Raíssa separa seu lote com <em>gut loading</em> de vegetais frescos e zero aceleradores — entregando proteína, ômega 6 e 9 e estímulo natural de caça (enriquecimento ambiental).</p>
+                    </div>
+
+                    <div class="step-card editorial-step">
+                        <span class="editorial-step-tag">PASSO 03</span>
+                        <h3>Viagem ventilada + Garantia Viva</h3>
+                        <p>Embalagem anti-fuga com controle térmico e substrato de viagem para todo o Brasil. Qualquer imprevisto no transporte, a Raíssa resolve direto no WhatsApp.</p>
+                    </div>
                 </div>
-                <div class="benefit-card">
-                    <div class="benefit-icon"><i class="ph ph-tree"></i></div>
-                    <h3>Enriquecimento Ambiental</h3>
-                    <p>Larvas vivas estimulam o instinto de caça. Saúde mental, reduz estresse e tédio do seu pet.</p>
-                </div>
-                <div class="benefit-card">
-                    <div class="benefit-icon"><i class="ph ph-hand"></i></div>
-                    <h3>Nutrição Gut Loading</h3>
-                    <p>Larvas alimentadas com vegetais frescos e aveia. Nutrição artesanal limpa, livre de restos
-                        industriais e contaminantes.</p>
-                </div>
-                <div class="benefit-card">
-                    <div class="benefit-icon"><i class="ph ph-heart"></i></div>
-                    <h3>Bem-estar Total</h3>
-                    <p>Vitalidade aumentada, longevidade prolongada. Nutrição de verdade, sem compromissos.</p>
+
+                <div class="editorial-journey-cta">
+                    <a href="./comprar/" class="btn-hero-primary">
+                        Fazer Meu Pedido →
+                    </a>
                 </div>
             </div>
         </section>
@@ -1202,26 +1125,6 @@
             </div>
         </section>
 
-        <!-- Trust Section -->
-        <section class="trust">
-            <div class="trust-item">
-                <div class="trust-icon"><i class="ph ph-map-pin"></i></div>
-                <p><strong>100% Brasileira</strong><br>Produção artesanal em Tatuí, SP</p>
-            </div>
-            <div class="trust-item">
-                <div class="trust-icon"><i class="ph ph-seal-check"></i></div>
-                <p><strong>Garantia de Qualidade</strong><br>Cada lote verificado com atenção</p>
-            </div>
-            <div class="trust-item">
-                <div class="trust-icon"><i class="ph ph-package"></i></div>
-                <p><strong>Embalagem Segura</strong><br>Enviamos com cuidado máximo</p>
-            </div>
-            <div class="trust-item">
-                <div class="trust-icon"><i class="ph ph-leaf"></i></div>
-                <p><strong>Sustentável</strong><br>Produção 100% natural e ecológica</p>
-            </div>
-        </section>
-
         <!-- Testimonial Section -->
         <section class="testimonial">
             <h2>O que dizem nossos clientes</h2>
@@ -1369,7 +1272,7 @@
                 threshold: 0.1
             });
 
-            const revealElements = document.querySelectorAll(".product-card, .benefit-card, .blog-card, .step-card");
+            const revealElements = document.querySelectorAll(".blog-card, .step-card");
             revealElements.forEach((el, index) => {
                 el.classList.add("scroll-reveal");
                 // Define o índice para o delay escalonado (stagger)
@@ -1462,6 +1365,46 @@
                 }, 50);
             }, { passive: true });
         });
+
+        // Menu Mobile Responsivo (acessível, fecha ao clicar fora, em links ou Esc)
+        (function () {
+            const toggle = document.getElementById('mobileMenuToggle');
+            const nav = document.getElementById('mobileNavMenu');
+            if (!toggle || !nav) return;
+
+            function closeMenu() {
+                nav.classList.remove('is-open');
+                toggle.setAttribute('aria-expanded', 'false');
+                toggle.setAttribute('aria-label', 'Abrir menu');
+            }
+
+            toggle.addEventListener('click', function () {
+                const isOpen = nav.classList.toggle('is-open');
+                toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+                toggle.setAttribute('aria-label', isOpen ? 'Fechar menu' : 'Abrir menu');
+            });
+
+            nav.querySelectorAll('a').forEach(function (link) {
+                link.addEventListener('click', closeMenu);
+            });
+
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && nav.classList.contains('is-open')) {
+                    closeMenu();
+                    toggle.focus();
+                }
+            });
+
+            document.addEventListener('click', function (e) {
+                if (nav.classList.contains('is-open') && !nav.contains(e.target) && !toggle.contains(e.target)) {
+                    closeMenu();
+                }
+            });
+
+            window.matchMedia('(min-width: 900px)').addEventListener('change', function (e) {
+                if (e.matches) closeMenu();
+            });
+        })();
     </script>
 </body>
 
