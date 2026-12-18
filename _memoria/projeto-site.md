@@ -4,7 +4,7 @@
 
 ## O que é
 
-Landing page + blog de conteúdo hospedados no domínio **ecotenebrios.com.br**. Site estático, sem framework — HTML/CSS/JS puros, deploy automático por Git (Netlify/Vercel).
+Landing page + loja + blog de conteúdo hospedados no domínio **ecotenebrios.com.br**. Site estático, sem framework — HTML/CSS/JS puros, **hospedado no GitHub Pages** (NÃO na Vercel nem Netlify), com deploy automático via `.github/workflows/deploy.yml` publicando a pasta `./web` a cada `git push origin main`.
 
 ## Estrutura
 
@@ -18,7 +18,7 @@ Landing page + blog de conteúdo hospedados no domínio **ecotenebrios.com.br**.
 
 ## Ferramentas conectadas
 
-- Dominio ecotenebrios.com.br (CNAME → Git)
+- Dominio ecotenebrios.com.br (`CNAME` → GitHub Pages, repo `thallesdipaula-max/ecotenebrios`, acompanhar em `https://github.com/thallesdipaula-max/ecotenebrios/actions`)
 - Google Search Console conectado (verification tag no index.html)
 - Meta Pixel (`1006621321781390`) em todas as páginas
 - Google Analytics — ainda não conectado
