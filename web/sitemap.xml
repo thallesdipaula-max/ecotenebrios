@@ -8,9 +8,15 @@
   </url>
   <url>
     <loc>https://ecotenebrios.com.br/comprar/</loc>
-    <lastmod>2026-09-20</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://ecotenebrios.com.br/recomendados/</loc>
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://ecotenebrios.com.br/entrega-tatui-e-regiao/</loc>
