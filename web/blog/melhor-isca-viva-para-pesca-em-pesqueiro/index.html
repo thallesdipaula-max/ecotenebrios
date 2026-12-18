@@ -150,11 +150,29 @@
 <body>
 
     <!-- Header Slim -->
-    <header class="header">
-        <a href="../../index.html">
-            <img src="../../assets/images/logo.webp" alt="Logo Ecotenébrios" class="header-logo">
+    <header class="header home-header">
+        <a href="../../index.html" aria-label="Página inicial Ecotenébrios">
+            <img src="../../assets/images/logo.webp" alt="Logo Ecotenébrios" class="header-logo" width="500" height="500">
         </a>
+        <nav class="header-nav" id="mobileNavMenu" aria-label="Navegação principal">
+            <a href="../../index.html#produtos-vitrine">Vitrine</a>
+            <a href="../../entrega-tatui-e-regiao/">Tatui e Região</a>
+            <a href="../../blog/">Guias &amp; Blog</a>
+            <a href="../../recomendados/">Recomendados</a>
+        </nav>
+        <div class="header-actions">
+            <a href="../../comprar/" class="btn btn-primary header-cta-btn">Montar Pedido</a>
+            <button type="button" class="mobile-menu-toggle" id="mobileMenuToggle" aria-expanded="false" aria-controls="mobileNavMenu" aria-label="Abrir menu">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <line x1="3" y1="12" x2="21" y2="12"></line>
+                    <line x1="3" y1="18" x2="21" y2="18"></line>
+                </svg>
+            </button>
+        </div>
     </header>
+    <div class="article-backbar"><a class="article-backlink" href="../../blog/">← Voltar para o Blog</a></div>
+
 
     <main class="article-page">
 <nav class="breadcrumb-nav" aria-label="Você está em" style="max-width:800px;margin:0 auto;padding:16px 20px 0;font-size:13.5px;color:#666"><a href="../../index.html">Início</a> &rsaquo; <a href="../">Blog</a> &rsaquo; <span aria-current="page">Melhor Isca Viva para Pesca em Pesqueiro: guia por espécie</span></nav>
@@ -163,10 +181,10 @@
             <div class="article-hero-container" style="width: 100%; max-width: 800px; margin: 0 auto var(--spacing-md) auto; border-radius: 16px; overflow: hidden; border: 1px solid var(--color-border);">
                 <img src="../../assets/images/capa_isca_pesqueiro.webp" alt="Potinhos de isca viva (minhocas e tenébrios) sobre uma tralha de pesca em um pesqueiro ao amanhecer" style="width: 100%; height: auto; display: block; object-fit: cover;">
             </div>
-            <header class="article-header">
+            <div class="article-header">
                 <div class="article-meta">Guia de Pesca • Atualizado em 2026 • Leitura: ~7 min</div>
                 <h1 class="article-title">Melhor Isca Viva para Pesca em Pesqueiro: guia por espécie</h1>
-            </header>
+            </div>
 
             <div class="article-body">
                 <p><strong>Não existe uma única melhor isca viva pra pesqueiro: o coró lidera pra pacu e tambaqui, a minhoca é a universal (tilápia, carpa e traíra mordem) e o tenébrio (Tenebrio molitor) brilha no frio, quando o peixe fica seletivo.</strong> A regra de ouro é levar variação e ler o dia — pesqueiro é observação, não tabela fixa.</p>
@@ -347,5 +365,41 @@
         </div>
     </footer>
 
+
+<script>
+(function(){
+  var btn=document.getElementById('mobileMenuToggle');
+  var nav=document.getElementById('mobileNavMenu');
+  if(!btn||!nav) return;
+  btn.addEventListener('click',function(){
+    var open=nav.classList.toggle('is-open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
+  });
+  nav.querySelectorAll('a').forEach(function(a){
+    a.addEventListener('click',function(){
+      nav.classList.remove('is-open');
+      btn.setAttribute('aria-expanded','false');
+      btn.setAttribute('aria-label','Abrir menu');
+    });
+  });
+})();
+</script>
+
+<button type="button" class="back-to-top" id="backToTop" aria-label="Voltar ao topo">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"></polyline></svg>
+</button>
+<script>
+(function(){
+  var btn=document.getElementById('backToTop');
+  if(!btn) return;
+  window.addEventListener('scroll', function(){
+    btn.classList.toggle('is-visible', window.scrollY > 600);
+  }, {passive:true});
+  btn.addEventListener('click', function(){
+    window.scrollTo({top:0, behavior: (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')});
+  });
+})();
+</script>
 </body>
 </html>

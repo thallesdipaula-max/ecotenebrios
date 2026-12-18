@@ -182,19 +182,35 @@
 <body>
 
     <!-- Header Slim -->
-    <header class="header">
-        <a href="../index.html">
-            <img src="../assets/images/logo.webp" alt="Logo Ecotenébrios" class="header-logo">
+    <header class="header home-header">
+        <a href="../index.html" aria-label="Página inicial Ecotenébrios">
+            <img src="../assets/images/logo.webp" alt="Logo Ecotenébrios" class="header-logo" width="500" height="500">
         </a>
+        <nav class="header-nav" id="mobileNavMenu" aria-label="Navegação principal">
+            <a href="../index.html#produtos-vitrine">Vitrine</a>
+            <a href="../entrega-tatui-e-regiao/" aria-current="page">Tatui e Região</a>
+            <a href="../blog/">Guias &amp; Blog</a>
+            <a href="../recomendados/">Recomendados</a>
+        </nav>
+        <div class="header-actions">
+            <a href="../comprar/" class="btn btn-primary header-cta-btn">Montar Pedido</a>
+            <button type="button" class="mobile-menu-toggle" id="mobileMenuToggle" aria-expanded="false" aria-controls="mobileNavMenu" aria-label="Abrir menu">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <line x1="3" y1="12" x2="21" y2="12"></line>
+                    <line x1="3" y1="18" x2="21" y2="18"></line>
+                </svg>
+            </button>
+        </div>
     </header>
 
     <main class="article-page">
         <article>
-            <header class="article-header">
+            <div class="article-header">
                 <div class="article-meta">Criatório em Tatuí, SP • Entrega Expressa & Envio Nacional • 2026</div>
                 <h1 class="article-title">Onde Comprar Tenébrios Vivos e Minhocas em Tatuí e Região</h1>
                 <p class="article-subtitle" style="color: var(--color-text-muted); margin-top: var(--spacing-sm); font-size: 18px;">Compre direto do criatório artesanal em Tatuí/SP. Para a região, você combina a entrega rápida pelo WhatsApp ou compra online com frete grátis para SP (e frete grátis Sul/Sudeste acima de R$ 100) com envio climatizado.</p>
-            </header>
+            </div>
 
             <div class="article-body">
                 <p>Se você está procurando <strong>onde comprar tenébrios vivos em Tatuí e região</strong> para seus pássaros, répteis, peixes ou pequenos mamíferos, a <strong>Ecotenébrios</strong> é a sua fonte direta. Nossa criação artesanal é sediada em Tatuí (SP), oferecendo <strong>entrega no mesmo dia na cidade</strong>, rotas rápidas para cidades vizinhas, <strong>frete grátis para o Estado de São Paulo</strong> e frete grátis para <strong>Sul e Sudeste em compras acima de R$ 100</strong>.</p>
@@ -361,5 +377,41 @@
         </div>
     </footer>
 
+
+<script>
+(function(){
+  var btn=document.getElementById('mobileMenuToggle');
+  var nav=document.getElementById('mobileNavMenu');
+  if(!btn||!nav) return;
+  btn.addEventListener('click',function(){
+    var open=nav.classList.toggle('is-open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
+  });
+  nav.querySelectorAll('a').forEach(function(a){
+    a.addEventListener('click',function(){
+      nav.classList.remove('is-open');
+      btn.setAttribute('aria-expanded','false');
+      btn.setAttribute('aria-label','Abrir menu');
+    });
+  });
+})();
+</script>
+
+<button type="button" class="back-to-top" id="backToTop" aria-label="Voltar ao topo">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"></polyline></svg>
+</button>
+<script>
+(function(){
+  var btn=document.getElementById('backToTop');
+  if(!btn) return;
+  window.addEventListener('scroll', function(){
+    btn.classList.toggle('is-visible', window.scrollY > 600);
+  }, {passive:true});
+  btn.addEventListener('click', function(){
+    window.scrollTo({top:0, behavior: (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')});
+  });
+})();
+</script>
 </body>
 </html>
