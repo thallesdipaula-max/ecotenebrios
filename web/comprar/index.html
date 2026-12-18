@@ -26,7 +26,7 @@
 
     <title>Comprar Tenébrios Vivos, Desidratados e Minhocas | Ecotenébrios</title>
     <link rel="icon" type="image/png" href="../assets/images/logo.webp">
-    <link rel="stylesheet" href="../css/style.css?v=20261217d">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
 
     <!-- SEO: Schema.org Dados Estruturados -->
     <script type="application/ld+json">
@@ -185,6 +185,12 @@
             </div>
         </section>
 
+        <div class="shop-howto-strip">
+            <div class="shop-howto-item"><span class="shop-howto-dot">1</span><span><strong>Só 1 item?</strong> Pague direto pelo Mercado Pago no card.</span></div>
+            <div class="shop-howto-item"><span class="shop-howto-dot">2</span><span><strong>Quer combo?</strong> Monte o carrinho e finalize no WhatsApp com desconto.</span></div>
+            <div class="shop-howto-item"><span class="shop-howto-dot">3</span><span><strong>Precisa de acessório?</strong> A Raíssa indica opções do Mercado Livre.</span></div>
+        </div>
+
         <!-- Grid Principal: Produtos à Esquerda + Recibo à Direita -->
         <div class="shop-main-layout">
             
@@ -219,6 +225,7 @@
                             <span class="stepper-count-pro" id="qty-vivo">0</span>
                             <button type="button" class="stepper-btn-pro" onclick="updateQty('vivo', 1)" aria-label="Aumentar quantidade">+</button>
                         </div>
+                        <a class="card-direct-pay" href="https://mpago.la/26eUpyz" target="_blank" rel="noopener noreferrer" data-direct-pay="vivo">Pagar só este item via PIX/cartão →</a>
                     </article>
 
                     <!-- Produto 2: Tenébrios Desidratados -->
@@ -245,6 +252,7 @@
                             <span class="stepper-count-pro" id="qty-desidratado">0</span>
                             <button type="button" class="stepper-btn-pro" onclick="updateQty('desidratado', 1)" aria-label="Aumentar quantidade">+</button>
                         </div>
+                        <a class="card-direct-pay" href="https://mpago.la/2xRHuHP" target="_blank" rel="noopener noreferrer" data-direct-pay="desidratado">Pagar só este item via PIX/cartão →</a>
                     </article>
 
                     <!-- Produto 3: Minhocas Californianas -->
@@ -271,6 +279,7 @@
                             <span class="stepper-count-pro" id="qty-minhoca">0</span>
                             <button type="button" class="stepper-btn-pro" onclick="updateQty('minhoca', 1)" aria-label="Aumentar quantidade">+</button>
                         </div>
+                        <a class="card-direct-pay" href="https://mpago.la/1bZHyPv" target="_blank" rel="noopener noreferrer" data-direct-pay="minhoca">Pagar só este item via PIX/cartão →</a>
                     </article>
 
                     <!-- Produto 4: Frass de Tenébrio (500g) -->
@@ -297,6 +306,7 @@
                             <span class="stepper-count-pro" id="qty-frass">0</span>
                             <button type="button" class="stepper-btn-pro" onclick="updateQty('frass', 1)" aria-label="Aumentar quantidade">+</button>
                         </div>
+                        <a class="card-direct-pay" href="https://mpago.la/2d5oyjx" target="_blank" rel="noopener noreferrer" data-direct-pay="frass">Pagar só este item via PIX/cartão →</a>
                     </article>
 
                 </div>
@@ -443,10 +453,22 @@
                     </button>
 
                     <!-- Link Direto InfinitePay (exibido apenas para 1 item isolado) -->
-                    <div id="infinitePaySingleBlock" style="display: none; margin-top: 10px;">
+                    <div id="infinitePaySingleBlock" class="mp-direct-block" style="display: none;">
+                        <div class="mp-direct-label">Prefere pagar direto sem combinar?</div>
                         <a href="#" id="btnInfinitePayDirect" target="_blank" rel="noopener noreferrer" class="btn-infinitepay-alt">
                             <span>Pagar Agora com Cartão/PIX</span>
                         </a>
+                        <p class="mp-direct-note">Link oficial Mercado Pago — valor fechado para este item com frete grátis em SP.</p>
+                    </div>
+
+                    <!-- Seleção da Raíssa: recomendação contextual -->
+                    <div id="recBlock" class="rec-sidebar-block" style="display:none;">
+                        <div class="rec-sidebar-head">
+                            <span class="rec-sidebar-eyebrow">Seleção da Raíssa</span>
+                            <p id="recSidebarTitle" class="rec-sidebar-title">Complete sua criação</p>
+                        </div>
+                        <div id="recSidebarList" class="rec-sidebar-list"></div>
+                        <p class="rec-sidebar-note">Itens de parceiros — entrega via Mercado Livre. Você compra em segurança no ML.</p>
                     </div>
 
                     <div class="receipt-guarantee-footer">
@@ -724,6 +746,9 @@
                 receiptContainer.innerHTML = html;
             }
 
+            // Recomendações contextuais (Seleção da Raíssa)
+            renderRecs(itemsList, totalItems);
+
             // Linha de Modalidade de Envio no Recibo
             const shipLabelEl = document.getElementById('calcShippingLabel');
             if (shipLabelEl) {
@@ -837,6 +862,63 @@
             const whatsappUrl = `https://wa.me/5515981098418?text=${encoded}`;
 
             window.open(whatsappUrl, '_blank');
+        }
+
+        // ===== Seleção da Raíssa: recomendações contextuais =====
+        const REC_MAP = {
+            vivo: [
+                { name:'Farelo de Trigo Puro', why:'Substrato ideal para manter os vivos', url:'https://meli.la/2UPKHPG', img:'../assets/images/oferta-farelo-trigo.webp' },
+                { name:'Peneira Fina para Substrato', why:'Higiene da criação a cada 30 dias', url:'https://meli.la/2KsGCGe', img:'../assets/images/rec-peneira-fina-substrato.webp' },
+                { name:'Cálcio com Vitamina D3', why:'Polvilhe (dusting) antes de servir aos répteis', url:'https://meli.la/2HbXaNZ', img:'../assets/images/dusting_calcio_insetos.webp' }
+            ],
+            desidratado: [
+                { name:'Kit Comedouro com Suporte', why:'Serve sem desperdício na gaiola', url:'https://meli.la/2wXi6ZA', img:'../assets/images/rec-comedouro-gaiola-aves.webp' },
+                { name:'Osso de Siba (kit 3)', why:'Cálcio natural para aves', url:'https://meli.la/11SH6B5', img:'../assets/images/rec-osso-de-siba-calopsita.webp' }
+            ],
+            minhoca: [
+                { name:'Pinça de Alimentação 27 cm', why:'Ofereça com segurança e higiene', url:'https://meli.la/11ktWjF', img:'../assets/images/logo.webp' },
+                { name:'Comedouro para Répteis', why:'Bordas que mantêm o alimento no pote', url:'https://meli.la/1nFEXAu', img:'../assets/images/logo.webp' }
+            ],
+            frass: [
+                { name:'Termohigrômetro Digital', why:'Monitore umidade das mudas e horta', url:'https://meli.la/1c1Uo64', img:'../assets/images/rec-termohigrometro-digital.webp' },
+                { name:'Peneira Fina para Substrato', why:'Aplique o frass de forma uniforme', url:'https://meli.la/2KsGCGe', img:'../assets/images/rec-peneira-fina-substrato.webp' }
+            ]
+        };
+
+        function renderRecs(itemsList, totalItems) {
+            const block = document.getElementById('recBlock');
+            const list = document.getElementById('recSidebarList');
+            const title = document.getElementById('recSidebarTitle');
+            if (!block || !list) return;
+            if (totalItems === 0) { block.style.display = 'none'; return; }
+
+            // pick recs based on what's in cart (prioritize vivo, then others)
+            const order = ['vivo','desidratado','minhoca','frass'];
+            let picks = [];
+            order.forEach(k => { if (state.quantities[k] > 0 && REC_MAP[k]) picks = picks.concat(REC_MAP[k].map(r => ({...r, _k:k}))); });
+            // de-dup by url
+            const seen = new Set();
+            picks = picks.filter(r => { if (seen.has(r.url)) return false; seen.add(r.url); return true; }).slice(0, 3);
+
+            // contextual title
+            if (state.quantities.vivo > 0) title.textContent = 'Para cuidar bem dos seus tenébrios vivos';
+            else if (state.quantities.desidratado > 0) title.textContent = 'Para servir o desidratado no dia a dia';
+            else if (state.quantities.minhoca > 0) title.textContent = 'Para oferecer as minhocas com praticidade';
+            else if (state.quantities.frass > 0) title.textContent = 'Para aproveitar melhor o seu adubo';
+            else title.textContent = 'Complete sua criação';
+
+            list.innerHTML = picks.map(r => `
+                <div class="rec-pick">
+                    <img class="rec-pick-img" src="${r.img}" alt="${r.name}" loading="lazy" width="56" height="56" onerror="this.style.display='none'">
+                    <div class="rec-pick-body">
+                        <span class="rec-pick-name">${r.name}</span>
+                        <span class="rec-pick-why">${r.why}</span>
+                        <div class="rec-pick-actions">
+                            <a class="rec-pick-ml" href="${r.url}" target="_blank" rel="sponsored noopener noreferrer">Ver no Mercado Livre →</a>
+                        </div>
+                    </div>
+                </div>`).join('');
+            block.style.display = 'block';
         }
 
         // Inicializar Estado no Load
