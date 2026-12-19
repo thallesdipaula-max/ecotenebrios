@@ -472,19 +472,27 @@
               "@type": "Offer",
               "price": "49.90",
               "priceCurrency": "BRL",
+              "validFrom": "2026-01-01",
               "priceValidUntil": "2026-12-31",
               "availability": "https://schema.org/InStock",
               "url": "https://ecotenebrios.com.br/comprar/",
               "shippingDetails": {
                 "@type": "OfferShippingDetails",
                 "shippingRate": { "@type": "MonetaryAmount", "value": "0", "currency": "BRL" },
-                "shippingDestination": { "@type": "DefinedRegion", "addressCountry": "BR", "addressRegion": "SP" }
+                "shippingDestination": { "@type": "DefinedRegion", "addressCountry": "BR", "addressRegion": "SP" },
+                "deliveryTime": {
+                  "@type": "ShippingDeliveryTime",
+                  "handlingTime": { "@type": "QuantitativeValue", "minValue": 0, "maxValue": 2, "unitCode": "DAY" },
+                  "transitTime": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 5, "unitCode": "DAY" }
+                }
               },
               "hasMerchantReturnPolicy": {
                 "@type": "MerchantReturnPolicy",
                 "applicableCountry": "BR",
                 "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
-                "merchantReturnDays": 7
+                "merchantReturnDays": 7,
+                "returnMethod": "https://schema.org/ReturnByMail",
+                "returnFees": "https://schema.org/FreeReturn"
               }
             }
           }
@@ -502,6 +510,7 @@
               "@type": "Offer",
               "price": "39.90",
               "priceCurrency": "BRL",
+              "validFrom": "2026-01-01",
               "priceValidUntil": "2026-12-31",
               "availability": "https://schema.org/InStock",
               "url": "https://ecotenebrios.com.br/comprar/",
@@ -509,7 +518,9 @@
                 "@type": "MerchantReturnPolicy",
                 "applicableCountry": "BR",
                 "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
-                "merchantReturnDays": 7
+                "merchantReturnDays": 7,
+                "returnMethod": "https://schema.org/ReturnByMail",
+                "returnFees": "https://schema.org/FreeReturn"
               }
             }
           }
@@ -527,6 +538,7 @@
               "@type": "Offer",
               "price": "39.90",
               "priceCurrency": "BRL",
+              "validFrom": "2026-01-01",
               "priceValidUntil": "2026-12-31",
               "availability": "https://schema.org/InStock",
               "url": "https://ecotenebrios.com.br/comprar/",
@@ -534,7 +546,9 @@
                 "@type": "MerchantReturnPolicy",
                 "applicableCountry": "BR",
                 "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
-                "merchantReturnDays": 7
+                "merchantReturnDays": 7,
+                "returnMethod": "https://schema.org/ReturnByMail",
+                "returnFees": "https://schema.org/FreeReturn"
               }
             }
           }
@@ -552,6 +566,7 @@
               "@type": "Offer",
               "price": "39.90",
               "priceCurrency": "BRL",
+              "validFrom": "2026-01-01",
               "priceValidUntil": "2026-12-31",
               "availability": "https://schema.org/InStock",
               "url": "https://ecotenebrios.com.br/comprar/",
@@ -559,7 +574,9 @@
                 "@type": "MerchantReturnPolicy",
                 "applicableCountry": "BR",
                 "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
-                "merchantReturnDays": 7
+                "merchantReturnDays": 7,
+                "returnMethod": "https://schema.org/ReturnByMail",
+                "returnFees": "https://schema.org/FreeReturn"
               }
             }
           }
