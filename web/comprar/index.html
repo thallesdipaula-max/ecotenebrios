@@ -422,7 +422,7 @@
                                     <label for="inputStreet">Rua / Logradouro:</label>
                                     <input type="text" id="inputStreet" placeholder="Nome da rua ou avenida" autocomplete="street-address">
                                 </div>
-                                <div class="input-styled-box" id="cityWrap" style="grid-column: 1 / -1;">
+                                <div class="input-styled-box" id="cityWrap" hidden style="grid-column: 1 / -1;">
                                     <label for="inputCity">Cidade / Estado:</label>
                                     <input type="text" id="inputCity" placeholder="Preenchido pelo CEP" oninput="updateCheckoutState()">
                                 </div>
@@ -453,7 +453,7 @@
                             <a href="#" id="btnMpSecondary" target="_blank" rel="noopener noreferrer" class="btn-infinitepay-alt">Pagar só o produto no Mercado Pago</a>
                             <p class="mp-direct-note" id="mpSecondaryNote">O link cobre só o produto. O frete é combinado no WhatsApp.</p>
                         </div>
-                        <p class="checkout-combo-note" id="comboNote" hidden>Combo com desconto: a Raíssa confirma o envio e manda o seu link do Mercado Pago com o valor final.</p>
+                        <p class="checkout-combo-note" id="comboNote" hidden>Desconto combo aplicado. Digite seu CEP acima para liberar o pagamento imediato.</p>
                     </div>
 
                     <!-- Seleção da Raíssa: recomendação contextual -->
@@ -1096,6 +1096,8 @@
                     if (activeQuote.isLocalCombo) shipLabelEl.innerText = 'Entrega local (a combinar)';
                     else if (activeQuote.isFree) shipLabelEl.innerText = `${activeQuote.name} · GRÁTIS (${activeQuote.days}d úteis)`;
                     else shipLabelEl.innerText = `${activeQuote.name} (${activeQuote.days}d): ${formatBRL(shippingCost)}`;
+                } else if (!state.usingManual) {
+                    shipLabelEl.innerText = 'Calcule pelo CEP abaixo';
                 } else if (state.shipping === 'sp') {
                     shipLabelEl.innerText = productsTotal >= 49.90
                         ? 'Estado de SP (Frete Grátis)'
