@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#6B8E71">
     <title>Compra Confirmada! - Ecotenébrios</title>
     <link rel="icon" type="image/png" href="../assets/images/logo.webp">
-    <link rel="stylesheet" href="../css/style.css?v=20261219f">
+    <link rel="stylesheet" href="../css/style.css?v=20261219h">
     
     <!-- Meta Pixel Code (Rastreamento de Compra Ativado) -->
     <script>
@@ -306,7 +306,7 @@
             var c = _pendingOrder.customer || {};
             if (c.name) document.getElementById('fullName').value = c.name;
             if (c.street) document.getElementById('street').value = c.street;
-            if (c.number) document.getElementById('number').value = c.number;
+            if (c.number) document.getElementById('number').value = c.number + (c.complement ? ' - ' + c.complement : '');
             if (c.neighborhood) document.getElementById('neighborhood').value = c.neighborhood;
             if (c.cep) document.getElementById('cep').value = c.cep;
             if (c.city) document.getElementById('city').value = c.city;

@@ -222,6 +222,21 @@ export async function handleQuoteRequest(body, env) {
 }
 
 
+export function isValidCpf(raw) {
+  const d = String(raw || '').replace(/\D/g, '');
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += Number(d[i]) * (10 - i);
+  let rev = 11 - (sum % 11);
+  if (rev >= 10) rev = 0;
+  if (rev !== Number(d[9])) return false;
+  sum = 0;
+  for (let i = 0; i < 10; i++) sum += Number(d[i]) * (11 - i);
+  rev = 11 - (sum % 11);
+  if (rev >= 10) rev = 0;
+  return rev === Number(d[10]);
+}
+
 export async function handleCheckoutRequest(body, env, origin = '') {
   const cep = cleanCep(body?.cep);
   if (cep.length !== 8) {
@@ -234,14 +249,19 @@ export async function handleCheckoutRequest(body, env, origin = '') {
   }
 
   const cust = body?.customer || {};
-  const custName = String(cust.name || '').trim();
+  const custName = String(cust.name || '').trim().replace(/\s+/g, ' ');
+  const nameParts = custName.split(' ').filter(Boolean);
+  const cpfDigits = String(cust.cpf || '').replace(/\D/g, '');
   const waDigits = String(cust.whatsapp || '').replace(/\D/g, '');
   const number = String(cust.number || '').trim();
   const complement = String(cust.complement || '').trim();
   const pet = String(cust.pet || '').trim();
 
-  if (custName.length < 2) {
-    return { status: 400, data: { error: 'Informe o nome de quem vai receber o pedido.' } };
+  if (nameParts.length < 2 || custName.length < 5) {
+    return { status: 400, data: { error: 'Informe nome e sobrenome completos de quem vai receber.' } };
+  }
+  if (!isValidCpf(cpfDigits)) {
+    return { status: 400, data: { error: 'Informe um CPF válido para emissão da etiqueta da transportadora.' } };
   }
   if (waDigits.length < 10) {
     return { status: 400, data: { error: 'Informe seu WhatsApp com DDD para enviarmos o rastreio.' } };
@@ -271,6 +291,15 @@ export async function handleCheckoutRequest(body, env, origin = '') {
   if (!street) {
     return { status: 400, data: { error: 'Informe a rua/logradouro para entrega.' } };
   }
+  if (!neighborhood) {
+    return { status: 400, data: { error: 'Informe o bairro para entrega.' } };
+  }
+  if (!city || uf.length !== 2) {
+    return { status: 400, data: { error: 'Informe a cidade e o estado (UF) para entrega.' } };
+  }
+
+  const fullAddress = `${street}, ${number}${complement ? ' - ' + complement : ''} - ${neighborhood}, ${city}/${uf} - CEP ${cep}`;
+  const deliverySummary = `Dest: ${custName} | CPF: ${cpfDigits} | Whats: ${waDigits} | End: ${fullAddress}${pet ? ' | Pet: ' + pet : ''}`;
 
   const mpItems = [];
   let productsTotal = 0;
@@ -281,6 +310,7 @@ export async function handleCheckoutRequest(body, env, origin = '') {
     mpItems.push({
       id: p.id,
       title: cart.discountRate > 0 ? `${spec.name} (${cart.discountRate * 100}% OFF)` : spec.name,
+      description: deliverySummary.slice(0, 250),
       quantity: p.quantity,
       currency_id: 'BRL',
       unit_price: discountedUnit,
@@ -292,6 +322,7 @@ export async function handleCheckoutRequest(body, env, origin = '') {
     mpItems.push({
       id: `frete-${quote.id}`,
       title: `Frete ${quote.name} (${quote.company}) - CEP ${cep}`,
+      description: deliverySummary.slice(0, 250),
       quantity: 1,
       currency_id: 'BRL',
       unit_price: shippingCost,
@@ -324,7 +355,12 @@ export async function handleCheckoutRequest(body, env, origin = '') {
   const prefPayload = {
     items: mpItems,
     payer: {
-      name: custName,
+      name: nameParts[0],
+      surname: nameParts.slice(1).join(' '),
+      identification: {
+        type: 'CPF',
+        number: cpfDigits,
+      },
       phone: {
         area_code: waDigits.slice(0, 2),
         number: waDigits.slice(2),
@@ -342,8 +378,10 @@ export async function handleCheckoutRequest(body, env, origin = '') {
     },
     statement_descriptor: 'ECOTENEBRIOS',
     external_reference: extRef,
+    additional_info: deliverySummary.slice(0, 600),
     metadata: {
       customer_name: custName,
+      cpf: cpfDigits,
       whatsapp: waDigits,
       pet,
       cep,
@@ -353,6 +391,7 @@ export async function handleCheckoutRequest(body, env, origin = '') {
       neighborhood,
       city,
       uf,
+      full_address: fullAddress,
       carrier: quote.company,
       shipping_service: quote.name,
       shipping_days: quote.days,

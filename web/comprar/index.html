@@ -26,7 +26,7 @@
 
     <title>Comprar Tenébrios Vivos, Desidratados e Minhocas | Ecotenébrios</title>
     <link rel="icon" type="image/png" href="../assets/images/logo.webp">
-    <link rel="stylesheet" href="../css/style.css?v=20261219f">
+    <link rel="stylesheet" href="../css/style.css?v=20261219h">
 
     <!-- SEO: Schema.org Dados Estruturados -->
     <script type="application/ld+json">
@@ -403,34 +403,48 @@
                     </div>
 
                         <div class="sidebar-delivery-box" id="deliveryCard">
-                            <p class="sidebar-delivery-title">2. Dados para envio e rastreio</p>
+                            <p class="sidebar-delivery-title">2. Dados para envio e etiqueta</p>
                             <p class="delivery-addr-summary" id="cepAddressLine" hidden></p>
                             <div class="sidebar-delivery-grid">
                                 <div class="input-styled-box" style="grid-column: 1 / -1;">
-                                    <label for="inputName">Nome de quem recebe:</label>
-                                    <input type="text" id="inputName" placeholder="Nome completo" autocomplete="name" oninput="updateCheckoutState()">
+                                    <label for="inputName">Nome completo (quem recebe):</label>
+                                    <input type="text" id="inputName" placeholder="Nome e sobrenome" autocomplete="name" oninput="updateCheckoutState()">
+                                </div>
+                                <div class="input-styled-box">
+                                    <label for="inputCpf">CPF (p/ etiqueta):</label>
+                                    <input type="text" id="inputCpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00">
                                 </div>
                                 <div class="input-styled-box">
                                     <label for="inputWhatsapp">WhatsApp (rastreio):</label>
                                     <input type="tel" id="inputWhatsapp" inputmode="numeric" maxlength="15" placeholder="(15) 99999-9999" autocomplete="tel">
                                 </div>
                                 <div class="input-styled-box">
-                                    <label for="inputNumber">Nº / Compl.:</label>
-                                    <input type="text" id="inputNumber" placeholder="Ex: 120, ap 4">
+                                    <label for="inputNumber">Número:</label>
+                                    <input type="text" id="inputNumber" placeholder="Ex: 120 ou S/N">
+                                </div>
+                                <div class="input-styled-box">
+                                    <label for="inputComplement">Complemento (opcional):</label>
+                                    <input type="text" id="inputComplement" placeholder="Apto, bloco, fundos">
                                 </div>
                                 <div class="input-styled-box" id="streetWrap" hidden style="grid-column: 1 / -1;">
                                     <label for="inputStreet">Rua / Logradouro:</label>
                                     <input type="text" id="inputStreet" placeholder="Nome da rua ou avenida" autocomplete="street-address">
                                 </div>
+                                <div class="input-styled-box" id="neighborhoodWrap" hidden style="grid-column: 1 / -1;">
+                                    <label for="inputNeighborhood">Bairro:</label>
+                                    <input type="text" id="inputNeighborhood" placeholder="Nome do bairro">
+                                </div>
                                 <div class="input-styled-box" id="cityWrap" hidden style="grid-column: 1 / -1;">
                                     <label for="inputCity">Cidade / Estado:</label>
-                                    <input type="text" id="inputCity" placeholder="Preenchido pelo CEP" oninput="updateCheckoutState()">
+                                    <input type="text" id="inputCity" placeholder="Ex: Tatuí - SP" oninput="updateCheckoutState()">
                                 </div>
-                                <div class="input-styled-box" style="grid-column: 1 / -1;">
-                                    <label for="inputPet">Espécie do pet (opcional):</label>
+                                <div class="input-styled-box" id="petWrap" hidden style="grid-column: 1 / -1;">
+                                    <label for="inputPet">Espécie do pet (ajuda no calibre das larvas):</label>
                                     <input type="text" id="inputPet" placeholder="Ex: Gecko, Calopsita, Ouriço..." oninput="updateCheckoutState()">
                                 </div>
                             </div>
+                            <button type="button" class="pet-optional-toggle" id="petToggleBtn" onclick="document.getElementById('petWrap').hidden=false;this.hidden=true;document.getElementById('inputPet').focus();">+ Informar espécie do pet (opcional)</button>
+                            <p class="delivery-cpf-note">CPF exigido pelas transportadoras para emissão da etiqueta.</p>
                             <p class="delivery-error-msg" id="deliveryErrorMsg" hidden></p>
                         </div>
 
@@ -622,6 +636,29 @@
         const FRETE_ENDPOINT = API_BASE + '/frete';
         const CHECKOUT_ENDPOINT = API_BASE + '/checkout';
 
+        function formatCpfMask(v) {
+            const d = String(v || '').replace(/\D/g, '').slice(0, 11);
+            if (d.length <= 3) return d;
+            if (d.length <= 6) return d.slice(0,3) + '.' + d.slice(3);
+            if (d.length <= 9) return d.slice(0,3) + '.' + d.slice(3,6) + '.' + d.slice(6);
+            return d.slice(0,3) + '.' + d.slice(3,6) + '.' + d.slice(6,9) + '-' + d.slice(9);
+        }
+
+        function isValidCpf(raw) {
+            const d = String(raw || '').replace(/\D/g, '');
+            if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+            let sum = 0;
+            for (let i = 0; i < 9; i++) sum += Number(d[i]) * (10 - i);
+            let rev = 11 - (sum % 11);
+            if (rev >= 10) rev = 0;
+            if (rev !== Number(d[9])) return false;
+            sum = 0;
+            for (let i = 0; i < 10; i++) sum += Number(d[i]) * (11 - i);
+            rev = 11 - (sum % 11);
+            if (rev >= 10) rev = 0;
+            return rev === Number(d[10]);
+        }
+
         function formatPhoneMask(v) {
             const d = String(v || '').replace(/\D/g, '').slice(0, 11);
             if (d.length <= 2) return d;
@@ -635,9 +672,12 @@
                 localStorage.setItem('ecotenebrios_customer', JSON.stringify({
                     cep: document.getElementById('inputCep')?.value || '',
                     name: document.getElementById('inputName')?.value || '',
+                    cpf: document.getElementById('inputCpf')?.value || '',
                     whatsapp: document.getElementById('inputWhatsapp')?.value || '',
                     street: document.getElementById('inputStreet')?.value || '',
+                    neighborhood: document.getElementById('inputNeighborhood')?.value || '',
                     number: document.getElementById('inputNumber')?.value || '',
+                    complement: document.getElementById('inputComplement')?.value || '',
                     pet: document.getElementById('inputPet')?.value || '',
                 }));
             } catch {}
@@ -682,29 +722,52 @@
                 return;
             }
 
-            const name = (document.getElementById('inputName')?.value || '').trim();
+            const name = (document.getElementById('inputName')?.value || '').trim().replace(/\s+/g, ' ');
+            const nameParts = name.split(' ').filter(Boolean);
+            const cpfRaw = document.getElementById('inputCpf')?.value || '';
+            const cpfDigits = cpfRaw.replace(/\D/g, '');
             const waRaw = document.getElementById('inputWhatsapp')?.value || '';
             const waDigits = waRaw.replace(/\D/g, '');
             const number = (document.getElementById('inputNumber')?.value || '').trim();
+            const complement = (document.getElementById('inputComplement')?.value || '').trim();
             const street = (document.getElementById('inputStreet')?.value || state.cepLocation?.street || '').trim();
+            const neighborhood = (document.getElementById('inputNeighborhood')?.value || state.cepLocation?.neighborhood || '').trim();
+            const city = (state.cepLocation?.city || (document.getElementById('inputCity')?.value || '').split('-')[0] || '').trim();
+            const uf = (state.cepLocation?.uf || (document.getElementById('inputCity')?.value || '').split('-')[1] || '').trim().toUpperCase();
             const pet = (document.getElementById('inputPet')?.value || '').trim();
 
-            if (!street) {
-                const sw = document.getElementById('streetWrap');
-                if (sw) sw.hidden = false;
-                showDeliveryError('Informe a rua ou avenida para entrega.', 'inputStreet');
+            if (nameParts.length < 2 || name.length < 5) {
+                showDeliveryError('Informe nome e sobrenome completos de quem vai receber.', 'inputName');
                 return;
             }
-            if (!number) {
-                showDeliveryError('Falta só o número da casa para o envio.', 'inputNumber');
+            if (!isValidCpf(cpfDigits)) {
+                showDeliveryError('Informe um CPF válido (exigido pela transportadora para a etiqueta).', 'inputCpf');
                 return;
             }
             if (waDigits.length < 10) {
                 showDeliveryError('Informe seu WhatsApp com DDD para enviarmos o rastreio.', 'inputWhatsapp');
                 return;
             }
-            if (name.length < 2) {
-                showDeliveryError('Informe o nome de quem vai receber o pedido.', 'inputName');
+            if (!number) {
+                showDeliveryError('Informe o número do endereço para entrega.', 'inputNumber');
+                return;
+            }
+            if (!street) {
+                const sw = document.getElementById('streetWrap');
+                if (sw) sw.hidden = false;
+                showDeliveryError('Informe a rua ou avenida para entrega.', 'inputStreet');
+                return;
+            }
+            if (!neighborhood) {
+                const nw = document.getElementById('neighborhoodWrap');
+                if (nw) nw.hidden = false;
+                showDeliveryError('Informe o bairro para entrega.', 'inputNeighborhood');
+                return;
+            }
+            if (!city || uf.length !== 2) {
+                const cw = document.getElementById('cityWrap');
+                if (cw) cw.hidden = false;
+                showDeliveryError('Informe a cidade e o estado (UF) para entrega.', 'inputCity');
                 return;
             }
             showDeliveryError('');
@@ -727,12 +790,14 @@
                         items: state.quantities,
                         customer: {
                             name,
+                            cpf: cpfDigits,
                             whatsapp: waDigits,
                             street,
                             number,
-                            neighborhood: state.cepLocation?.neighborhood || '',
-                            city: state.cepLocation?.city || '',
-                            uf: state.cepLocation?.uf || '',
+                            complement,
+                            neighborhood,
+                            city,
+                            uf,
                             pet,
                         }
                     })
@@ -751,13 +816,15 @@
                         quote: { name: activeQuote.name, company: activeQuote.company, days: activeQuote.days, price: activeQuote.price },
                         customer: {
                             name,
+                            cpf: cpfRaw,
                             whatsapp: waRaw,
                             cep: formatCepMask(state.cep),
                             street,
                             number,
-                            neighborhood: state.cepLocation?.neighborhood || '',
-                            city: state.cepLocation?.city || '',
-                            uf: state.cepLocation?.uf || '',
+                            complement,
+                            neighborhood,
+                            city,
+                            uf,
                             pet,
                         }
                     }));
@@ -831,6 +898,7 @@
                 addrLine.hidden = false;
             }
             if (streetWrap) streetWrap.hidden = !!(state.cepLocation?.street);
+            const nbWrap = document.getElementById('neighborhoodWrap'); if (nbWrap) nbWrap.hidden = !!(state.cepLocation?.neighborhood);
             list.innerHTML = state.quotes.map(q => {
                 const sel = String(q.id) === String(state.selectedQuoteId);
                 const prazo = q.isLocalCombo ? 'Mesmo dia ou próximo dia útil' : `${q.days} ${q.days === 1 ? 'dia útil' : 'dias úteis'}`;
@@ -1331,6 +1399,18 @@
                     if (digits.length === 8) calculateShippingByCep();
                 });
             }
+            const cpfEl = document.getElementById('inputCpf');
+            if (cpfEl) {
+                cpfEl.addEventListener('input', () => {
+                    cpfEl.value = formatCpfMask(cpfEl.value);
+                    saveCustomerLocal();
+                });
+                cpfEl.addEventListener('blur', () => {
+                    const d = cpfEl.value.replace(/\D/g, '');
+                    if (d.length > 0 && !isValidCpf(d)) showDeliveryError('CPF inválido. Confira os números digitados.');
+                    else showDeliveryError('');
+                });
+            }
             const waEl = document.getElementById('inputWhatsapp');
             if (waEl) {
                 waEl.addEventListener('input', () => {
@@ -1338,7 +1418,7 @@
                     saveCustomerLocal();
                 });
             }
-            ['inputName', 'inputNumber', 'inputStreet', 'inputPet'].forEach(id => {
+            ['inputName', 'inputNumber', 'inputComplement', 'inputStreet', 'inputNeighborhood', 'inputPet'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.addEventListener('input', saveCustomerLocal);
             });
@@ -1346,6 +1426,9 @@
                 const saved = JSON.parse(localStorage.getItem('ecotenebrios_customer') || 'null');
                 if (saved) {
                     if (saved.name && document.getElementById('inputName')) document.getElementById('inputName').value = saved.name;
+                    if (saved.cpf && cpfEl) cpfEl.value = formatCpfMask(saved.cpf);
+                    if (saved.complement && document.getElementById('inputComplement')) document.getElementById('inputComplement').value = saved.complement;
+                    if (saved.neighborhood && document.getElementById('inputNeighborhood')) document.getElementById('inputNeighborhood').value = saved.neighborhood;
                     if (saved.whatsapp && waEl) waEl.value = formatPhoneMask(saved.whatsapp);
                     if (saved.number && document.getElementById('inputNumber')) document.getElementById('inputNumber').value = saved.number;
                     if (saved.street && document.getElementById('inputStreet')) document.getElementById('inputStreet').value = saved.street;
