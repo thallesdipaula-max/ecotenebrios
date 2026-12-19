@@ -24,3 +24,10 @@ node_modules/
 # Drop zone do usuário (só o README vai versionado)
 dados/*
 !dados/README.md
+
+# Segredos locais (Melhor Envio / Cloudflare)
+.dev.vars
+frete-worker/.dev.vars
+.wrangler/
+.vercel
+frete-worker/.vercel

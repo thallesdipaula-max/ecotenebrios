@@ -1,0 +1,221 @@
+// Lógica compartilhada entre Cloudflare Worker (produção) e local-proxy.mjs (teste local).
+// Origem: Tatuí/SP (18279-626) | Caixa padrão: 16 x 11 x 6 cm | Trava carga viva: <= 5 dias úteis.
+
+export const ORIGIN_CEP = '18279626';
+export const MAX_LIVE_DAYS = 5;
+
+// Transportadoras com ponto de postagem confirmado em Tatuí/SP
+const TATUI_CARRIERS = new Set(['correios', 'jadlog', 'loggi', 'jet', 'j&t', 'j&t express']);
+
+export const ALLOWED_ORIGINS = new Set([
+  'https://ecotenebrios.com.br',
+  'https://www.ecotenebrios.com.br',
+  'http://localhost:8080',
+  'http://127.0.0.1:8080',
+]);
+
+export const PRODUCTS = {
+  vivo: { name: 'Tenébrios Vivos (Kit)', price: 49.90, weight: 0.10, width: 11, height: 6, length: 16, live: true },
+  desidratado: { name: 'Tenébrios Desidratados (50g)', price: 39.90, weight: 0.10, width: 11, height: 6, length: 16, live: false },
+  minhoca: { name: 'Minhocas Californianas (50un)', price: 39.90, weight: 0.10, width: 11, height: 6, length: 16, live: true },
+  frass: { name: 'Frass de Tenébrio (500g)', price: 39.90, weight: 0.55, width: 11, height: 6, length: 16, live: false },
+};
+
+const LOCAL_CITIES = new Set([
+  'tatui', 'tatuí', 'boituva', 'cerquilho', 'cesario lange', 'cesário lange', 'sorocaba', 'itapetininga',
+]);
+
+const SUL_SUDESTE = new Set(['SP', 'RJ', 'MG', 'ES', 'PR', 'SC', 'RS']);
+
+export function corsHeaders(origin) {
+  const allow = ALLOWED_ORIGINS.has(origin) ? origin : 'https://ecotenebrios.com.br';
+  return {
+    'Access-Control-Allow-Origin': allow,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Vary': 'Origin',
+  };
+}
+
+export function cleanCep(cep) {
+  return String(cep || '').replace(/\D/g, '').slice(0, 8);
+}
+
+export async function lookupCep(cep) {
+  try {
+    const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data.erro) return null;
+    return {
+      cep: data.cep || cep,
+      city: data.localidade || '',
+      uf: (data.uf || '').toUpperCase(),
+      neighborhood: data.bairro || '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function computeCartSummary(items) {
+  const productsPayload = [];
+  let totalItems = 0;
+  let subtotal = 0;
+  let hasLive = false;
+
+  for (const [id, rawQty] of Object.entries(items || {})) {
+    const spec = PRODUCTS[id];
+    const qty = Math.max(0, Math.min(50, Math.floor(Number(rawQty) || 0)));
+    if (!spec || qty <= 0) continue;
+    totalItems += qty;
+    subtotal += spec.price * qty;
+    if (spec.live) hasLive = true;
+    productsPayload.push({
+      id,
+      width: spec.width,
+      height: spec.height,
+      length: spec.length,
+      weight: spec.weight,
+      insurance_value: spec.price,
+      quantity: qty,
+    });
+  }
+
+  const discountRate = totalItems === 2 ? 0.05 : totalItems >= 3 ? 0.10 : 0;
+  const finalSubtotal = Number((subtotal * (1 - discountRate)).toFixed(2));
+  return { productsPayload, totalItems, subtotal, discountRate, finalSubtotal, hasLive };
+}
+
+export function applyBusinessRules(rawQuotes, { cepInfo, finalSubtotal, hasLive }) {
+  const uf = cepInfo?.uf || '';
+  const cityNorm = (cepInfo?.city || '').trim().toLowerCase();
+  const isLocal = uf === 'SP' && LOCAL_CITIES.has(cityNorm);
+  const qualifiesFree =
+    (uf === 'SP' && finalSubtotal >= 49.90) ||
+    (SUL_SUDESTE.has(uf) && uf !== 'SP' && finalSubtotal >= 100);
+
+  let quotes = (Array.isArray(rawQuotes) ? rawQuotes : [])
+    .filter((q) => {
+      if (q.error || q.price == null || Number(q.price) <= 0) return false;
+      const comp = (q.company?.name || '').trim().toLowerCase();
+      return TATUI_CARRIERS.has(comp);
+    })
+    .map((q) => {
+      const price = Number(Number(q.custom_price ?? q.price).toFixed(2));
+      const days = Number(q.custom_delivery_time ?? q.delivery_time ?? 0);
+      const company = q.company?.name || 'Transportadora';
+      return {
+        id: String(q.id),
+        name: q.name || 'Envio',
+        company,
+        price,
+        originalPrice: price,
+        days,
+        isFree: false,
+        isExpress: /sedex|express|\.com|package/i.test(q.name || '') || days <= 3,
+      };
+    });
+
+  let filteredOutSlow = false;
+  if (hasLive) {
+    const fast = quotes.filter((q) => q.days > 0 && q.days <= MAX_LIVE_DAYS);
+    if (fast.length < quotes.length) filteredOutSlow = true;
+    quotes = fast;
+  }
+
+  quotes.sort((a, b) => a.price - b.price || a.days - b.days);
+
+  // Marca frete grátis na opção econômica/rápida padrão elegível (mantendo originalPrice para ancoragem)
+  if (qualifiesFree && quotes.length > 0) {
+    // Em SP ou Sul/SE elegível, prioriza a opção mais barata dentro do prazo seguro (ex: SEDEX em SP)
+    const target = quotes[0];
+    target.isFree = true;
+    target.price = 0;
+  }
+
+  if (isLocal) {
+    quotes.unshift({
+      id: 'local-tatui',
+      name: 'Entrega Expressa Local',
+      company: 'Ecotenébrios (Tatuí e Região)',
+      price: 0,
+      originalPrice: 0,
+      days: 1,
+      isFree: false,
+      isLocalCombo: true,
+      note: 'Mesmo dia ou dia seguinte, combinado com a Raíssa no WhatsApp',
+    });
+  }
+
+  return {
+    quotes,
+    qualifiesFree,
+    isLocal,
+    hasLive,
+    filteredOutSlow,
+    maxLiveDays: MAX_LIVE_DAYS,
+  };
+}
+
+export async function handleQuoteRequest(body, env) {
+  const cep = cleanCep(body?.cep);
+  if (cep.length !== 8) {
+    return { status: 400, data: { error: 'Informe um CEP válido com 8 dígitos.' } };
+  }
+
+  const cart = computeCartSummary(body?.items);
+  if (cart.totalItems === 0) {
+    return { status: 400, data: { error: 'Adicione ao menos 1 item ao pedido.' } };
+  }
+
+  const cepInfo = await lookupCep(cep);
+  const token = (env.MELHOR_ENVIO_TOKEN || '').trim();
+  const email = (env.MELHOR_ENVIO_EMAIL || 'raissa_sarles@hotmail.com').trim();
+  const isSandbox = String(env.MELHOR_ENVIO_SANDBOX || '').toLowerCase() === 'true';
+
+  if (!token || token === 'COLE_SEU_TOKEN_AQUI') {
+    // Modo simulado apenas para desenvolvimento local antes do token ser colado
+    if (String(env.ALLOW_MOCK || '') === 'true') {
+      const uf = cepInfo?.uf || 'SP';
+      const basePac = uf === 'SP' ? 19.90 : SUL_SUDESTE.has(uf) ? 26.50 : 42.90;
+      const baseSedex = uf === 'SP' ? 22.90 : SUL_SUDESTE.has(uf) ? 34.90 : 58.90;
+      const mockRaw = [
+        { id: 1, name: 'PAC', company: { name: 'Correios' }, price: basePac, delivery_time: uf === 'SP' ? 4 : 8 },
+        { id: 2, name: 'SEDEX', company: { name: 'Correios' }, price: baseSedex, delivery_time: uf === 'SP' ? 2 : 4 },
+        { id: 3, name: '.Package', company: { name: 'Jadlog' }, price: basePac + 2, delivery_time: uf === 'SP' ? 3 : 6 },
+      ];
+      const rules = applyBusinessRules(mockRaw, { cepInfo, finalSubtotal: cart.finalSubtotal, hasLive: cart.hasLive });
+      return { status: 200, data: { mock: true, cep, location: cepInfo, ...rules } };
+    }
+    return { status: 503, data: { error: 'Token do Melhor Envio não configurado.' } };
+  }
+
+  const baseUrl = isSandbox ? 'https://sandbox.melhorenvio.com.br' : 'https://melhorenvio.com.br';
+  const res = await fetch(`${baseUrl}/api/v2/me/shipment/calculate`, {
+    method: 'POST',
+    headers: {
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`,
+      'User-Agent': `Ecotenebrios (${email})`,
+    },
+    body: JSON.stringify({
+      from: { postal_code: ORIGIN_CEP },
+      to: { postal_code: cep },
+      products: cart.productsPayload,
+      options: { receipt: false, own_hand: false },
+    }),
+  });
+
+  if (!res.ok) {
+    const errTxt = await res.text();
+    return { status: 502, data: { error: 'Erro ao consultar o Melhor Envio.', detail: errTxt.slice(0, 200) } };
+  }
+
+  const rawQuotes = await res.json();
+  const rules = applyBusinessRules(rawQuotes, { cepInfo, finalSubtotal: cart.finalSubtotal, hasLive: cart.hasLive });
+  return { status: 200, data: { mock: false, cep, location: cepInfo, ...rules } };
+}

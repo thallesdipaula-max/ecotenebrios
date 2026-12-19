@@ -1,0 +1,4 @@
+.dev.vars
+local-proxy.mjs
+worker.js
+wrangler.toml

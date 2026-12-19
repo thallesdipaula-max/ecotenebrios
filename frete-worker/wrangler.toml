@@ -1,0 +1,7 @@
+name = "ecotenebrios-frete"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+MELHOR_ENVIO_EMAIL = "raissa_sarles@hotmail.com"
+MELHOR_ENVIO_SANDBOX = "false"
