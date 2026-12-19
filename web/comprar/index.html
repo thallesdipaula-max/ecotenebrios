@@ -26,7 +26,7 @@
 
     <title>Comprar Tenébrios Vivos, Desidratados e Minhocas | Ecotenébrios</title>
     <link rel="icon" type="image/png" href="../assets/images/logo.webp">
-    <link rel="stylesheet" href="../css/style.css?v=20261218c">
+    <link rel="stylesheet" href="../css/style.css?v=20261219a">
 
     <!-- SEO: Schema.org Dados Estruturados -->
     <script type="application/ld+json">
@@ -375,6 +375,26 @@
                     <div class="cep-quotes-list" id="cepQuotesList" hidden></div>
                     <button type="button" class="cep-manual-toggle" id="cepManualToggle" onclick="toggleManualShipping()">Ou escolher região manualmente</button>
 
+                    <div class="delivery-fields-box" id="deliveryFieldsBox" hidden>
+                        <p class="delivery-box-title">Para envio do código de rastreio e entrega:</p>
+                        <p class="delivery-addr-summary" id="cepAddressLine"></p>
+                        <div class="delivery-grid">
+                            <div class="input-styled-box" id="streetWrap" hidden style="grid-column: 1 / -1;">
+                                <label for="inputStreet">Rua / Logradouro:</label>
+                                <input type="text" id="inputStreet" placeholder="Nome da rua ou avenida" autocomplete="street-address">
+                            </div>
+                            <div class="input-styled-box">
+                                <label for="inputNumber">Nº / Compl.:</label>
+                                <input type="text" id="inputNumber" placeholder="Ex: 120, ap 4">
+                            </div>
+                            <div class="input-styled-box">
+                                <label for="inputWhatsapp">Seu WhatsApp (DDD):</label>
+                                <input type="tel" id="inputWhatsapp" inputmode="numeric" maxlength="15" placeholder="(15) 99999-9999" autocomplete="tel">
+                            </div>
+                        </div>
+                        <p class="delivery-error-msg" id="deliveryErrorMsg" hidden></p>
+                    </div>
+
                     <div class="shipping-methods-container" id="manualShippingWrap" hidden>
                         <div class="shipping-option-card selected" id="opt-ship-sp" onclick="setShipping('sp')">
                             <input type="radio" name="shippingOpt" id="radio-sp" checked style="margin-top: 3px;">
@@ -422,8 +442,8 @@
 
                     <div class="customer-fields-grid">
                         <div class="input-styled-box">
-                            <label for="inputName">Seu Nome (Opcional):</label>
-                            <input type="text" id="inputName" placeholder="Ex: Rodrigo Silva" oninput="updateCheckoutState()">
+                            <label for="inputName">Nome de quem recebe:</label>
+                            <input type="text" id="inputName" placeholder="Nome completo" autocomplete="name" oninput="updateCheckoutState()">
                         </div>
                         <div class="input-styled-box">
                             <label for="inputCity">Cidade / Estado:</label>
@@ -613,9 +633,161 @@
             usingManual: false
         };
 
-        const FRETE_ENDPOINT = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
-            ? 'http://127.0.0.1:8787/'
-            : 'https://ecotenebrios-frete.vercel.app/api/frete';
+        const API_BASE = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+            ? 'http://127.0.0.1:8787'
+            : 'https://ecotenebrios-frete.vercel.app/api';
+        const FRETE_ENDPOINT = API_BASE + '/frete';
+        const CHECKOUT_ENDPOINT = API_BASE + '/checkout';
+
+        function formatPhoneMask(v) {
+            const d = String(v || '').replace(/\D/g, '').slice(0, 11);
+            if (d.length <= 2) return d;
+            if (d.length <= 6) return `(${d.slice(0,2)}) ${d.slice(2)}`;
+            if (d.length <= 10) return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;
+            return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`;
+        }
+
+        function saveCustomerLocal() {
+            try {
+                localStorage.setItem('ecotenebrios_customer', JSON.stringify({
+                    cep: document.getElementById('inputCep')?.value || '',
+                    name: document.getElementById('inputName')?.value || '',
+                    whatsapp: document.getElementById('inputWhatsapp')?.value || '',
+                    street: document.getElementById('inputStreet')?.value || '',
+                    number: document.getElementById('inputNumber')?.value || '',
+                    pet: document.getElementById('inputPet')?.value || '',
+                }));
+            } catch {}
+        }
+
+        function focusCepInput() {
+            const el = document.getElementById('inputCep');
+            if (!el) return;
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setTimeout(() => el.focus(), 250);
+        }
+
+        function showDeliveryError(msg, focusId) {
+            const errEl = document.getElementById('deliveryErrorMsg');
+            if (errEl) {
+                errEl.textContent = msg;
+                errEl.hidden = !msg;
+            }
+            if (focusId) {
+                const target = document.getElementById(focusId);
+                if (target) {
+                    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    setTimeout(() => target.focus(), 220);
+                }
+            }
+        }
+
+        async function proceedToMercadoPago(e) {
+            if (e) e.preventDefault();
+            const totalQty = Object.values(state.quantities).reduce((a, b) => a + b, 0);
+            if (totalQty === 0) return;
+
+            const activeQuote = (!state.usingManual && state.selectedQuoteId)
+                ? state.quotes.find(q => String(q.id) === String(state.selectedQuoteId)) || null
+                : null;
+            if (!activeQuote) {
+                focusCepInput();
+                return;
+            }
+            if (activeQuote.isLocalCombo) {
+                proceedToWhatsApp();
+                return;
+            }
+
+            const name = (document.getElementById('inputName')?.value || '').trim();
+            const waRaw = document.getElementById('inputWhatsapp')?.value || '';
+            const waDigits = waRaw.replace(/\D/g, '');
+            const number = (document.getElementById('inputNumber')?.value || '').trim();
+            const street = (document.getElementById('inputStreet')?.value || state.cepLocation?.street || '').trim();
+            const pet = (document.getElementById('inputPet')?.value || '').trim();
+
+            if (!street) {
+                const sw = document.getElementById('streetWrap');
+                if (sw) sw.hidden = false;
+                showDeliveryError('Informe a rua ou avenida para entrega.', 'inputStreet');
+                return;
+            }
+            if (!number) {
+                showDeliveryError('Falta só o número da casa para o envio.', 'inputNumber');
+                return;
+            }
+            if (waDigits.length < 10) {
+                showDeliveryError('Informe seu WhatsApp com DDD para enviarmos o rastreio.', 'inputWhatsapp');
+                return;
+            }
+            if (name.length < 2) {
+                showDeliveryError('Informe o nome de quem vai receber o pedido.', 'inputName');
+                return;
+            }
+            showDeliveryError('');
+            saveCustomerLocal();
+
+            const mpBtn = document.getElementById('btnMpPrimary');
+            const mobMp = document.getElementById('mobileBtnMp');
+            const prevText = mpBtn?.textContent || '';
+            const prevMob = mobMp?.textContent || '';
+            if (mpBtn) mpBtn.textContent = 'Abrindo Mercado Pago...';
+            if (mobMp) mobMp.textContent = 'Abrindo...';
+
+            try {
+                const res = await fetch(CHECKOUT_ENDPOINT, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        cep: state.cep,
+                        quoteId: activeQuote.id,
+                        items: state.quantities,
+                        customer: {
+                            name,
+                            whatsapp: waDigits,
+                            street,
+                            number,
+                            neighborhood: state.cepLocation?.neighborhood || '',
+                            city: state.cepLocation?.city || '',
+                            uf: state.cepLocation?.uf || '',
+                            pet,
+                        }
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.init_point) throw new Error(data.error || 'Erro ao gerar pagamento.');
+
+                try {
+                    const summaryItems = Object.entries(state.quantities)
+                        .filter(([, q]) => q > 0)
+                        .map(([id, q]) => ({ id, qty: q, name: CATALOG[id]?.name || id }));
+                    localStorage.setItem('ecotenebrios_pending_order', JSON.stringify({
+                        totalAmount: data.totalAmount,
+                        externalReference: data.externalReference,
+                        items: summaryItems,
+                        quote: { name: activeQuote.name, company: activeQuote.company, days: activeQuote.days, price: activeQuote.price },
+                        customer: {
+                            name,
+                            whatsapp: waRaw,
+                            cep: formatCepMask(state.cep),
+                            street,
+                            number,
+                            neighborhood: state.cepLocation?.neighborhood || '',
+                            city: state.cepLocation?.city || '',
+                            uf: state.cepLocation?.uf || '',
+                            pet,
+                        }
+                    }));
+                } catch {}
+
+                window.location.href = data.init_point;
+            } catch (err) {
+                if (mpBtn) mpBtn.textContent = prevText;
+                if (mobMp) mobMp.textContent = prevMob;
+                showDeliveryError(err.message || 'Não foi possível abrir o Mercado Pago agora. Tente novamente ou finalize no WhatsApp.');
+            }
+        }
+        
 
         function toggleManualShipping(forceOpen) {
             const wrap = document.getElementById('manualShippingWrap');
@@ -666,6 +838,19 @@
             if (state.filteredOutSlow) msg += ' (mostrando apenas envios de até 5 dias úteis para manter a garantia viva)';
             status.textContent = msg;
             list.hidden = false;
+            const activeQ = state.quotes.find(q => String(q.id) === String(state.selectedQuoteId));
+            const delivBox = document.getElementById('deliveryFieldsBox');
+            const addrLine = document.getElementById('cepAddressLine');
+            const streetWrap = document.getElementById('streetWrap');
+            if (delivBox) {
+                delivBox.hidden = !activeQ || !!activeQ.isLocalCombo;
+                if (addrLine && state.cepLocation) {
+                    const parts = [state.cepLocation.street, state.cepLocation.neighborhood].filter(Boolean).join(', ');
+                    const cityUf = [state.cepLocation.city, state.cepLocation.uf].filter(Boolean).join('/');
+                    addrLine.textContent = [parts, cityUf].filter(Boolean).join(' — ');
+                }
+                if (streetWrap) streetWrap.hidden = !!(state.cepLocation?.street);
+            }
             list.innerHTML = state.quotes.map(q => {
                 const sel = String(q.id) === String(state.selectedQuoteId);
                 const prazo = q.isLocalCombo ? 'Mesmo dia ou próximo dia útil' : `${q.days} ${q.days === 1 ? 'dia útil' : 'dias úteis'}`;
@@ -949,38 +1134,41 @@
                 }
             }
 
-            // ===== Hierarquia dinâmica de checkout =====
-            const single = (totalItems === 1 && itemsList.length === 1 && itemsList[0].payLink) ? itemsList[0] : null;
-            const freeShip = activeQuote
-                ? (shippingCost === 0 && !activeQuote.isLocalCombo)
-                : ((state.shipping === 'sp' && productsTotal >= 49.90) || (state.shipping === 'sulsudeste' && productsTotal >= 100));
-            const mpCovered = !!(single && freeShip);
-            const mpLabel = single ? `Pagar ${formatBRL(single.unitPrice)} no Mercado Pago` : '';
+            // ===== Hierarquia dinâmica de checkout (Checkout Pro automático) =====
+            const hasQuote = !!(activeQuote && !activeQuote.isLocalCombo);
+            const isLocalOnly = !!(activeQuote && activeQuote.isLocalCombo);
+            const canCheckout = totalItems > 0 && hasQuote;
+            const needCep = totalItems > 0 && !activeQuote && !isLocalOnly;
 
             const btnMaster = document.getElementById('btnMasterWhatsApp');
             const btnMasterLabel = document.getElementById('btnMasterWhatsAppLabel');
             const mpPrimary = document.getElementById('btnMpPrimary');
             const mpSecBlock = document.getElementById('mpSecondaryBlock');
-            const mpSec = document.getElementById('btnMpSecondary');
             const comboNote = document.getElementById('comboNote');
             btnMaster.disabled = totalItems === 0;
+            mpSecBlock.hidden = true;
 
-            mpPrimary.hidden = !mpCovered;
-            mpSecBlock.hidden = !(single && !mpCovered);
-            comboNote.hidden = !(totalItems >= 2);
-            btnMaster.classList.toggle('is-secondary', mpCovered);
-            if (mpCovered) {
-                mpPrimary.href = single.payLink;
-                mpPrimary.textContent = mpLabel + ' →';
-                btnMasterLabel.textContent = 'Prefiro falar no WhatsApp';
-            } else if (single) {
-                mpSec.href = single.payLink;
-                mpSec.textContent = `Pagar só o produto (${formatBRL(single.unitPrice)}) →`;
-                btnMasterLabel.textContent = 'Confirmar frete no WhatsApp';
-            } else if (totalItems >= 2) {
-                btnMasterLabel.textContent = 'Fechar combo no WhatsApp';
+            if (canCheckout) {
+                mpPrimary.hidden = false;
+                mpPrimary.href = '#';
+                mpPrimary.onclick = proceedToMercadoPago;
+                mpPrimary.textContent = `Pagar ${formatBRL(finalTotal)} no Mercado Pago →`;
+                btnMaster.classList.add('is-secondary');
+                btnMasterLabel.textContent = 'Dúvidas? Falar no WhatsApp';
+                comboNote.hidden = true;
+            } else if (needCep) {
+                mpPrimary.hidden = false;
+                mpPrimary.href = '#inputCep';
+                mpPrimary.onclick = function(ev){ ev.preventDefault(); focusCepInput(); };
+                mpPrimary.textContent = 'Informar CEP p/ Pagar →';
+                btnMaster.classList.add('is-secondary');
+                btnMasterLabel.textContent = 'Ou combinar no WhatsApp';
+                comboNote.hidden = !(totalItems >= 2);
             } else {
-                btnMasterLabel.textContent = 'Finalizar Pedido no WhatsApp';
+                mpPrimary.hidden = true;
+                btnMaster.classList.remove('is-secondary');
+                btnMasterLabel.textContent = isLocalOnly ? 'Combinar entrega local no WhatsApp' : 'Finalizar Pedido no WhatsApp';
+                comboNote.hidden = true;
             }
 
             // Barra Flutuante Mobile
@@ -991,23 +1179,29 @@
             const mobWhatsLabel = document.getElementById('mobileBtnWhatsLabel');
             if (totalItems > 0) {
                 mobBar.style.display = 'flex';
-                mobBar.classList.toggle('has-mp', mpCovered);
+                mobBar.classList.toggle('has-mp', canCheckout || needCep);
                 mobTotal.innerText = formatBRL(finalTotal);
                 const itemsTxt = `${totalItems} ${totalItems === 1 ? 'item' : 'itens'}`;
-                if (mpCovered) {
-                    mobLabel.innerText = `${itemsTxt} · Frete grátis`;
+                if (canCheckout) {
+                    mobLabel.innerText = activeQuote.isFree
+                        ? `${itemsTxt} · Frete grátis`
+                        : `${itemsTxt} · ${activeQuote.name} (${activeQuote.days}d)`;
                     mobMp.hidden = false;
-                    mobMp.href = single.payLink;
+                    mobMp.href = '#';
+                    mobMp.onclick = proceedToMercadoPago;
+                    mobMp.textContent = `Pagar ${formatBRL(finalTotal)} →`;
+                    mobWhatsLabel.textContent = 'WhatsApp';
+                } else if (needCep) {
+                    mobLabel.innerText = discountPercent > 0 ? `${itemsTxt} · ${discountPercent * 100}% OFF` : itemsTxt;
+                    mobMp.hidden = false;
+                    mobMp.href = '#inputCep';
+                    mobMp.onclick = function(ev){ ev.preventDefault(); focusCepInput(); };
+                    mobMp.textContent = 'Informar CEP →';
                     mobWhatsLabel.textContent = 'WhatsApp';
                 } else {
                     mobMp.hidden = true;
-                    if (discountPercent > 0) {
-                        mobLabel.innerText = `${itemsTxt} · ${discountPercent * 100}% OFF`;
-                        mobWhatsLabel.textContent = 'Fechar combo no WhatsApp';
-                    } else {
-                        mobLabel.innerText = `${itemsTxt} · frete a combinar`;
-                        mobWhatsLabel.textContent = 'Confirmar frete no WhatsApp';
-                    }
+                    mobLabel.innerText = 'Entrega local (Tatuí e região)';
+                    mobWhatsLabel.textContent = 'Combinar no WhatsApp';
                 }
             } else {
                 mobBar.style.display = 'none';
@@ -1158,6 +1352,27 @@
                     if (digits.length === 8) calculateShippingByCep();
                 });
             }
+            const waEl = document.getElementById('inputWhatsapp');
+            if (waEl) {
+                waEl.addEventListener('input', () => {
+                    waEl.value = formatPhoneMask(waEl.value);
+                    saveCustomerLocal();
+                });
+            }
+            ['inputName', 'inputNumber', 'inputStreet', 'inputPet'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.addEventListener('input', saveCustomerLocal);
+            });
+            try {
+                const saved = JSON.parse(localStorage.getItem('ecotenebrios_customer') || 'null');
+                if (saved) {
+                    if (saved.name && document.getElementById('inputName')) document.getElementById('inputName').value = saved.name;
+                    if (saved.whatsapp && waEl) waEl.value = formatPhoneMask(saved.whatsapp);
+                    if (saved.number && document.getElementById('inputNumber')) document.getElementById('inputNumber').value = saved.number;
+                    if (saved.street && document.getElementById('inputStreet')) document.getElementById('inputStreet').value = saved.street;
+                    if (saved.pet && document.getElementById('inputPet')) document.getElementById('inputPet').value = saved.pet;
+                }
+            } catch {}
             updateCheckoutState();
         });
     </script>

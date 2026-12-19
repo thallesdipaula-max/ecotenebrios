@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { corsHeaders, handleQuoteRequest } from './frete-core.mjs';
+import { corsHeaders, handleQuoteRequest, handleCheckoutRequest } from './frete-core.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const devVarsPath = path.join(__dirname, '.dev.vars');
@@ -42,7 +42,11 @@ http.createServer(async (req, res) => {
   for await (const chunk of req) raw += chunk;
   try {
     const body = JSON.parse(raw || '{}');
-    const result = await handleQuoteRequest(body, loadEnv());
+    const urlPath = (req.url || '/').split('?')[0];
+    const env = loadEnv();
+    const result = (urlPath === '/checkout' || urlPath === '/api/checkout')
+      ? await handleCheckoutRequest(body, env, origin)
+      : await handleQuoteRequest(body, env);
     res.writeHead(result.status, headers);
     res.end(JSON.stringify(result.data));
   } catch (e) {
@@ -50,5 +54,5 @@ http.createServer(async (req, res) => {
     res.end(JSON.stringify({ error: 'JSON inválido', detail: String(e) }));
   }
 }).listen(PORT, '127.0.0.1', () => {
-  console.log(`Proxy Melhor Envio local ouvindo em http://127.0.0.1:${PORT}`);
+  console.log(`Proxy local (Frete + Checkout MP) ouvindo em http://127.0.0.1:${PORT}`);
 });

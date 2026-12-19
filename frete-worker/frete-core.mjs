@@ -51,6 +51,7 @@ export async function lookupCep(cep) {
     if (data.erro) return null;
     return {
       cep: data.cep || cep,
+      street: data.logradouro || '',
       city: data.localidade || '',
       uf: (data.uf || '').toUpperCase(),
       neighborhood: data.bairro || '',
@@ -218,4 +219,177 @@ export async function handleQuoteRequest(body, env) {
   const rawQuotes = await res.json();
   const rules = applyBusinessRules(rawQuotes, { cepInfo, finalSubtotal: cart.finalSubtotal, hasLive: cart.hasLive });
   return { status: 200, data: { mock: false, cep, location: cepInfo, ...rules } };
+}
+
+
+export async function handleCheckoutRequest(body, env, origin = '') {
+  const cep = cleanCep(body?.cep);
+  if (cep.length !== 8) {
+    return { status: 400, data: { error: 'Informe um CEP válido com 8 dígitos.' } };
+  }
+
+  const cart = computeCartSummary(body?.items);
+  if (cart.totalItems === 0) {
+    return { status: 400, data: { error: 'Adicione ao menos 1 item ao pedido.' } };
+  }
+
+  const cust = body?.customer || {};
+  const custName = String(cust.name || '').trim();
+  const waDigits = String(cust.whatsapp || '').replace(/\D/g, '');
+  const number = String(cust.number || '').trim();
+  const complement = String(cust.complement || '').trim();
+  const pet = String(cust.pet || '').trim();
+
+  if (custName.length < 2) {
+    return { status: 400, data: { error: 'Informe o nome de quem vai receber o pedido.' } };
+  }
+  if (waDigits.length < 10) {
+    return { status: 400, data: { error: 'Informe seu WhatsApp com DDD para enviarmos o rastreio.' } };
+  }
+  if (!number) {
+    return { status: 400, data: { error: 'Informe o número do endereço para entrega.' } };
+  }
+
+  // Recalcula frete no servidor (Zero Trust)
+  const quoteRes = await handleQuoteRequest({ cep, items: body.items }, env);
+  if (quoteRes.status !== 200) return quoteRes;
+
+  const quoteId = String(body?.quoteId || '');
+  const quote = (quoteRes.data.quotes || []).find((q) => String(q.id) === quoteId);
+  if (!quote) {
+    return { status: 400, data: { error: 'Modalidade de frete inválida para este CEP.' } };
+  }
+  if (quote.isLocalCombo) {
+    return { status: 400, data: { error: 'Entrega local em Tatuí e região é combinada pelo WhatsApp.' } };
+  }
+
+  const loc = quoteRes.data.location || {};
+  const street = String(cust.street || loc.street || '').trim();
+  const neighborhood = String(cust.neighborhood || loc.neighborhood || '').trim();
+  const city = String(cust.city || loc.city || '').trim();
+  const uf = String(cust.uf || loc.uf || '').trim().toUpperCase();
+  if (!street) {
+    return { status: 400, data: { error: 'Informe a rua/logradouro para entrega.' } };
+  }
+
+  const mpItems = [];
+  let productsTotal = 0;
+  for (const p of cart.productsPayload) {
+    const spec = PRODUCTS[p.id];
+    const discountedUnit = Number((spec.price * (1 - cart.discountRate)).toFixed(2));
+    productsTotal += discountedUnit * p.quantity;
+    mpItems.push({
+      id: p.id,
+      title: cart.discountRate > 0 ? `${spec.name} (${cart.discountRate * 100}% OFF)` : spec.name,
+      quantity: p.quantity,
+      currency_id: 'BRL',
+      unit_price: discountedUnit,
+    });
+  }
+
+  const shippingCost = Number(Number(quote.price || 0).toFixed(2));
+  if (shippingCost > 0) {
+    mpItems.push({
+      id: `frete-${quote.id}`,
+      title: `Frete ${quote.name} (${quote.company}) - CEP ${cep}`,
+      quantity: 1,
+      currency_id: 'BRL',
+      unit_price: shippingCost,
+    });
+  }
+
+  const totalAmount = Number((productsTotal + shippingCost).toFixed(2));
+  const extRef = `ECO-${waDigits.slice(-9)}-${cep}-${quote.id}`.slice(0, 64);
+
+  const isLocalOrigin = origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1');
+  const baseUrl = isLocalOrigin ? origin.replace(/\/$/, '') : 'https://ecotenebrios.com.br';
+  const mpToken = (env.MP_ACCESS_TOKEN || '').trim();
+
+  if (!mpToken || mpToken === 'COLE_SEU_TOKEN_MP_AQUI') {
+    if (String(env.ALLOW_MOCK || '') === 'true') {
+      return {
+        status: 200,
+        data: {
+          mock: true,
+          preferenceId: 'MOCK-PREF-123',
+          totalAmount,
+          externalReference: extRef,
+          init_point: `${baseUrl}/sucesso/?status=approved&payment_id=TESTE-MP&external_reference=${encodeURIComponent(extRef)}`,
+        },
+      };
+    }
+    return { status: 503, data: { error: 'Token do Mercado Pago não configurado.' } };
+  }
+
+  const prefPayload = {
+    items: mpItems,
+    payer: {
+      name: custName,
+      phone: {
+        area_code: waDigits.slice(0, 2),
+        number: waDigits.slice(2),
+      },
+      address: {
+        zip_code: cep,
+        street_name: street,
+        street_number: number,
+      },
+    },
+    back_urls: {
+      success: `${baseUrl}/sucesso/`,
+      pending: `${baseUrl}/sucesso/`,
+      failure: `${baseUrl}/comprar/`,
+    },
+    statement_descriptor: 'ECOTENEBRIOS',
+    external_reference: extRef,
+    metadata: {
+      customer_name: custName,
+      whatsapp: waDigits,
+      pet,
+      cep,
+      street,
+      number,
+      complement,
+      neighborhood,
+      city,
+      uf,
+      carrier: quote.company,
+      shipping_service: quote.name,
+      shipping_days: quote.days,
+      shipping_cost: shippingCost,
+      items_summary: mpItems.map((i) => `${i.quantity}x ${i.title}`).join(' | '),
+    },
+  };
+  if (!isLocalOrigin) {
+    prefPayload.auto_return = 'approved';
+  }
+
+  const mpRes = await fetch('https://api.mercadopago.com/checkout/preferences', {
+    method: 'POST',
+    headers: {
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${mpToken}`,
+    },
+    body: JSON.stringify(prefPayload),
+  });
+
+  const mpData = await mpRes.json().catch(() => ({}));
+  if (!mpRes.ok || !mpData.init_point) {
+    return {
+      status: 502,
+      data: { error: 'Erro ao gerar checkout no Mercado Pago.', detail: mpData.message || '' },
+    };
+  }
+
+  return {
+    status: 200,
+    data: {
+      mock: false,
+      preferenceId: mpData.id,
+      totalAmount,
+      externalReference: extRef,
+      init_point: mpData.init_point,
+    },
+  };
 }

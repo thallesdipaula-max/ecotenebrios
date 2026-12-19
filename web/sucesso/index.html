@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#6B8E71">
     <title>Compra Confirmada! - Ecotenébrios</title>
     <link rel="icon" type="image/png" href="../assets/images/logo.webp">
-    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/style.css?v=20261219a">
     
     <!-- Meta Pixel Code (Rastreamento de Compra Ativado) -->
     <script>
@@ -21,14 +21,21 @@
     'https://connect.facebook.net/en_US/fbevents.js');
     fbq('init', '1006621321781390');
     fbq('track', 'PageView');
-    
-    // Dispara a conversão de Compra no Facebook com o valor do Kit
-    fbq('track', 'Purchase', {
-        value: 49.90,
-        currency: 'BRL',
-        content_name: 'Kit Premium Ecotenébrios',
-        content_type: 'product'
-    });
+    (function(){
+      var p = new URLSearchParams(location.search);
+      var status = (p.get('status') || p.get('collection_status') || 'approved').toLowerCase();
+      if (status !== 'approved') return;
+      var pid = p.get('payment_id') || p.get('collection_id') || 'direct';
+      var key = 'ecotenebrios_px_' + pid;
+      if (sessionStorage.getItem(key)) return;
+      var val = 49.90;
+      try {
+        var ord = JSON.parse(localStorage.getItem('ecotenebrios_pending_order') || 'null');
+        if (ord && Number(ord.totalAmount) > 0) val = Number(ord.totalAmount);
+      } catch {}
+      fbq('track', 'Purchase', { value: val, currency: 'BRL', content_type: 'product' });
+      sessionStorage.setItem(key, '1');
+    })();
     </script>
     <noscript>
       <img alt="tr?id=1006621321781390&amp;ev=Purchase&amp;noscript=1" height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=1006621321781390&ev=Purchase&noscript=1"/>
@@ -198,13 +205,13 @@
 
     <main class="success-page">
         <div class="success-container">
-            <div class="success-icon"></div>
-            <h1 class="success-title">Obrigado pela sua compra!</h1>
-            <p class="success-text">O pagamento do seu <strong>Kit Premium Ecotenébrios</strong> foi processado com sucesso. O petisco favorito do seu pet está quase a caminho!</p>
+            <div class="success-icon" aria-hidden="true"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#1F5E3B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></div>
+            <h1 class="success-title" id="successTitle">Obrigado pela sua compra!</h1>
+            <p class="success-text" id="successText">Seu pagamento foi processado com sucesso. Já estamos preparando o envio do seu pedido.</p><div id="orderSummaryBox" class="address-box" style="display:none;border-style:solid;background:#FAF8F3"></div>
             
             <div class="address-box">
-                <h2>Passo Final Obrigatório</h2>
-                <p>Por favor, preencha os dados do seu endereço de entrega abaixo. Ao clicar em enviar, os dados serão formatados automaticamente e abriremos o seu WhatsApp para você nos enviar a mensagem em 1 clique.</p>
+                <h2>Confirmação de envio (opcional)</h2>
+                <p>Seus dados já foram registrados no pedido. Se quiser mandar o comprovante ou alguma observação direto para a Raíssa, confira abaixo e envie em 1 clique:</p>
             </div>
 
             <!-- Formulário Interativo de Endereço -->
@@ -275,6 +282,38 @@
     }
 
     // Processar formulário e abrir o WhatsApp com texto formatado
+    var _pendingOrder = null;
+    document.addEventListener('DOMContentLoaded', function() {
+        var p = new URLSearchParams(location.search);
+        var status = (p.get('status') || p.get('collection_status') || '').toLowerCase();
+        var pid = p.get('payment_id') || p.get('collection_id') || '';
+        if (status === 'pending' || status === 'in_process') {
+            var tEl = document.getElementById('successTitle');
+            var pEl = document.getElementById('successText');
+            if (tEl) tEl.textContent = 'Pagamento em processamento';
+            if (pEl) pEl.textContent = 'Assim que o Pix ou boleto for compensado pelo Mercado Pago, a Raíssa prepara e posta o seu pedido.';
+        }
+        try { _pendingOrder = JSON.parse(localStorage.getItem('ecotenebrios_pending_order') || 'null'); } catch {}
+        if (_pendingOrder) {
+            var box = document.getElementById('orderSummaryBox');
+            if (box) {
+                var itensTxt = (_pendingOrder.items || []).map(function(i){ return i.qty + 'x ' + i.name; }).join(', ');
+                var q = _pendingOrder.quote || {};
+                var freteTxt = q.name ? (q.name + ' (' + q.company + ', ' + q.days + ' dias úteis)') : '';
+                box.innerHTML = '<h2>Resumo do pedido' + (pid ? ' #' + pid : '') + '</h2><p><strong>Itens:</strong> ' + itensTxt + (freteTxt ? '<br><strong>Envio:</strong> ' + freteTxt : '') + '<br><strong>Total:</strong> R$ ' + Number(_pendingOrder.totalAmount || 0).toFixed(2).replace('.', ',') + '</p>';
+                box.style.display = 'block';
+            }
+            var c = _pendingOrder.customer || {};
+            if (c.name) document.getElementById('fullName').value = c.name;
+            if (c.street) document.getElementById('street').value = c.street;
+            if (c.number) document.getElementById('number').value = c.number;
+            if (c.neighborhood) document.getElementById('neighborhood').value = c.neighborhood;
+            if (c.cep) document.getElementById('cep').value = c.cep;
+            if (c.city) document.getElementById('city').value = c.city;
+            if (c.uf) document.getElementById('state').value = c.uf;
+        }
+    });
+
     function sendAddress(event) {
         event.preventDefault();
         
@@ -287,7 +326,11 @@
         const state = document.getElementById('state').value.toUpperCase().trim();
         const reference = document.getElementById('reference').value.trim();
         
-        let message = `Olá Raíssa! Acabei de adquirir o Kit Premium Ecotenébrios e aqui estão os dados para a entrega:\n\n` +
+        const p = new URLSearchParams(location.search);
+        const pid = p.get('payment_id') || p.get('collection_id') || '';
+        const itensTxt = _pendingOrder?.items ? _pendingOrder.items.map(i => `${i.qty}x ${i.name}`).join(', ') : 'Pedido Ecotenébrios';
+        const freteTxt = _pendingOrder?.quote?.name ? `\n*Envio:* ${_pendingOrder.quote.name} (${_pendingOrder.quote.company})` : '';
+        let message = `Olá Raíssa! Acabei de finalizar o pagamento no Mercado Pago${pid ? ' (#' + pid + ')' : ''}:\n\n*Itens:* ${itensTxt}${freteTxt}\n` +
                       `*Nome:* ${name}\n` +
                       `*Endereço:* ${street}, Nº ${number}\n` +
                       `*Bairro:* ${neighborhood}\n` +
