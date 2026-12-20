@@ -146,6 +146,40 @@ function isBalanceError(message) {
   return /saldo|balance|insuficient|insufficient|sem cr[eé]dito|credit|wallet|carteira|pagamento/i.test(String(message || ''));
 }
 
+function formatAgency(a, fallbackId) {
+  const addr = a?.address || {};
+  const city = addr.city?.city || (typeof addr.city === 'string' ? addr.city : '');
+  const uf = addr.city?.state?.state_abbr || addr.state_abbr || '';
+  return {
+    id: a?.id ?? fallbackId ?? null,
+    name: a?.name || '',
+    company: a?.company_name || '',
+    address: addr.address || '',
+    number: addr.number || '',
+    complement: addr.complement || '',
+    district: addr.district || '',
+    city,
+    uf,
+    cep: addr.postal_code || '',
+  };
+}
+
+async function captureMeAgency(env, order, detail) {
+  const f = order.fulfillment || (order.fulfillment = {});
+  const raw = detail?.agency_id ?? detail?.agency?.id ?? null;
+  if (raw == null || raw === '' || raw === 0) return;
+  const id = Number(raw) || raw;
+  if (f.agency && String(f.agency.id) === String(id) && (f.agency.address || f.agency.name)) return;
+  let a = detail?.agency && typeof detail.agency === 'object' ? detail.agency : null;
+  if (!a) {
+    try {
+      const res = await meRequest(env, 'GET', `/api/v2/me/shipment/agencies/${encodeURIComponent(id)}`);
+      if (res.ok && res.data) a = res.data;
+    } catch {}
+  }
+  f.agency = formatAgency(a, id);
+}
+
 function nowIso() {
   return new Date().toISOString();
 }
@@ -459,6 +493,7 @@ async function attemptFulfillment(env, order) {
     }
     f.melhorenvioOrderId = String(cart.data.id);
     f.protocol = cart.data.protocol || null;
+    await captureMeAgency(env, order, cart.data);
     f.shippingQuoted = Number(cart.data.price ?? cart.data.quote ?? NaN);
     if (Number.isFinite(f.shippingQuoted)) order.shipping.quotedAtCart = f.shippingQuoted;
     pushEvent(order, 'cart_created', `Envio criado no Melhor Envio${f.protocol ? ' (' + f.protocol + ')' : ''}`);
@@ -531,6 +566,7 @@ async function attemptFulfillment(env, order) {
       if (Number.isFinite(Number(detail.data.price))) f.shippingPaid = Number(detail.data.price);
       f.paidAt = detail.data.paid_at || f.paidAt;
       f.generatedAt = detail.data.generated_at || f.generatedAt;
+      await captureMeAgency(env, order, detail.data);
     }
   } catch {}
 
@@ -688,6 +724,7 @@ export async function syncOrderWithMelhorEnvio(env, order) {
   f.generatedAt = d.generated_at || f.generatedAt || null;
   f.postedAt = d.posted_at || f.postedAt || null;
   f.deliveredAt = d.delivered_at || f.deliveredAt || null;
+  await captureMeAgency(env, order, d);
 
   if (!f.labelUrl && f.generatedAt) {
     try {

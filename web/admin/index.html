@@ -769,6 +769,7 @@
             <dt>Rastreio</dt><dd class="tracking">${escapeHtml(f.tracking || '—')}</dd>
             <dt>Envio ME</dt><dd class="order-id">${escapeHtml(f.melhorenvioOrderId || '—')}</dd>
             <dt>Protocolo</dt><dd class="order-id">${escapeHtml(f.protocol || '—')}</dd>
+            <dt>Ponto de coleta</dt><dd>${escapeHtml(f.agency ? [f.agency.name, [f.agency.address, f.agency.number].filter(Boolean).join(', '), f.agency.district, f.agency.city && f.agency.uf ? `${f.agency.city}/${f.agency.uf}` : (f.agency.city || f.agency.uf), f.agency.cep].filter(Boolean).join(' · ') || `Agência ${f.agency.id}` : '—')}</dd>
             <dt>Etiqueta paga</dt><dd>${escapeHtml(formatDateTime(f.paidAt))}${f.shippingPaid != null ? ' · ' + escapeHtml(money(f.shippingPaid)) : ''}</dd>
             <dt>Etiqueta gerada</dt><dd>${escapeHtml(formatDateTime(f.generatedAt))}</dd>
             <dt>Última sincronização</dt><dd>${escapeHtml(formatDateTime(o.lastSyncAt))}</dd>
