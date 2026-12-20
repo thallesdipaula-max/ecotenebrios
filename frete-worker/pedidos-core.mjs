@@ -691,8 +691,8 @@ export async function processPayment(env, paymentId, { force = false, expectedRe
     pushEvent(order, 'payment_approved', `Pagamento aprovado via ${payment.payment_method_id || 'Mercado Pago'} (R$ ${Number(payment.transaction_amount || 0).toFixed(2).replace('.', ',')})`);
   }
 
-  // Já emitido: devolve resumo sem repetir nada
-  if (f.status === 'label_issued') {
+  // Já emitido de verdade (etiqueta gerada): devolve resumo sem repetir nada
+  if (f.status === 'label_issued' && f.generatedAt) {
     await saveOrder(env, order);
     return { status: 200, data: publicSummary(order) };
   }
@@ -771,6 +771,11 @@ export async function syncOrderWithMelhorEnvio(env, order) {
   }
 
   const st = String(f.meStatus || '').toLowerCase();
+  const hasGenerated = Boolean(f.generatedAt || ['generated', 'posted', 'delivered'].includes(st));
+  if (!hasGenerated && f.status === 'label_issued') {
+    f.status = f.paidAt ? 'label_processing' : 'processing';
+    if (order.status === 'label_issued') order.status = f.paidAt ? 'label_processing' : 'paid';
+  }
   if (st === 'delivered' && order.status !== 'delivered') {
     order.status = 'delivered';
     pushEvent(order, 'delivered', 'Envio entregue');
@@ -780,10 +785,10 @@ export async function syncOrderWithMelhorEnvio(env, order) {
   } else if ((st === 'canceled' || st === 'cancelled') && order.status !== 'canceled') {
     order.status = 'canceled';
     pushEvent(order, 'canceled', 'Envio cancelado no Melhor Envio');
-  } else if (f.status !== 'label_issued' && (st === 'released' || st === 'paid' || st === 'generated' || st === 'posted' || st === 'delivered')) {
+  } else if (f.status !== 'label_issued' && hasGenerated) {
     f.status = 'label_issued';
     if (!f.issuedAt) f.issuedAt = nowIso();
-    if (!f.generatedAt && ['generated', 'posted', 'delivered'].includes(st)) f.generatedAt = nowIso();
+    if (!f.generatedAt) f.generatedAt = d.generated_at || nowIso();
     order.status = order.status === 'label_processing' ? 'label_issued' : order.status;
     pushEvent(order, 'label_issued', `Etiqueta emitida${f.tracking ? ' • Rastreio ' + f.tracking : ''}`);
   }

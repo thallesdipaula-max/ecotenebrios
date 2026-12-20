@@ -713,7 +713,8 @@
           <div class="msg event-msg ${ev.type === 'note' ? 'note' : ''}">${escapeHtml(ev.message)}</div>
         </li>`).join('');
 
-      const canEmit = !['label_issued', 'delivered', 'posted'].includes(f.status) && !['label_issued', 'delivered', 'posted', 'canceled'].includes(o.status);
+      const needsGeneration = Boolean(f.paidAt) && !f.generatedAt;
+      const canEmit = needsGeneration || (!['label_issued', 'delivered', 'posted'].includes(f.status) && !['label_issued', 'delivered', 'posted', 'canceled'].includes(o.status));
 
       $('drawerBody').innerHTML = `
         <div class="drawer-actions">
