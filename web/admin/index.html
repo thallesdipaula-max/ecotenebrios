@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="theme-color" content="#2D3B2D">
+  <title>Painel de Pedidos · Ecotenébrios</title>
+  <style>
+    :root {
+      --bg: #F5F1E8;
+      --surface: #FFFFFF;
+      --text: #1A1A1A;
+      --muted: #666666;
+      --primary: #6B8E71;
+      --primary-dark: #4a5f4e;
+      --forest: #2D3B2D;
+      --cta: #B85D3B;
+      --cta-hover: #9B4A2B;
+      --border: #e0dcd0;
+      --danger-bg: #F5E4DD;
+      --danger-border: #B3462F;
+      --danger-text: #7A2F1F;
+      --caution-bg: #F5EBD1;
+      --caution-border: #b3900f;
+      --caution-text: #7A5C0A;
+      --safe-bg: #E7EFE1;
+      --safe-border: #6B8E71;
+      --safe-text: #3F5443;
+      --info-bg: #E4ECF5;
+      --info-border: #4A6683;
+      --info-text: #2E4459;
+      --radius: 12px;
+      --shadow: 0 2px 10px rgba(45, 59, 45, .08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .hidden { display: none !important; }
+
+    /* Login */
+    .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    .login-card {
+      width: 100%; max-width: 380px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 32px; box-shadow: var(--shadow);
+    }
+    .login-card h1 { margin: 0 0 4px; font-size: 1.4rem; color: var(--forest); }
+    .login-card p { margin: 0 0 22px; color: var(--muted); font-size: .92rem; }
+    .login-card input {
+      width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px;
+      margin-bottom: 12px; background: #fdfcf9;
+    }
+    .login-card input:focus { outline: 2px solid var(--primary); border-color: var(--primary); }
+    .btn {
+      border: 1px solid transparent; border-radius: 8px; padding: 10px 16px; font-weight: 600;
+      background: var(--primary); color: #fff; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover { background: var(--primary-dark); }
+    .btn.block { width: 100%; justify-content: center; }
+    .btn.cta { background: var(--cta); }
+    .btn.cta:hover { background: var(--cta-hover); }
+    .btn.ghost { background: transparent; color: var(--forest); border-color: var(--border); }
+    .btn.ghost:hover { background: #efeadf; }
+    .btn.small { padding: 6px 10px; font-size: .8rem; }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+    .login-error {
+      background: var(--danger-bg); color: var(--danger-text); border: 1px solid var(--danger-border);
+      border-radius: 8px; padding: 10px 12px; font-size: .88rem; margin-bottom: 12px;
+    }
+
+    /* App */
+    .topbar {
+      background: var(--forest); color: #fff; padding: 14px 24px; display: flex;
+      align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 20;
+    }
+    .topbar .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .2px; }
+    .topbar .brand span { color: #A8C9B5; font-weight: 500; font-size: .85rem; }
+    .topbar .actions { display: flex; align-items: center; gap: 10px; }
+    .topbar .btn.ghost { color: #fff; border-color: rgba(255,255,255,.35); }
+    .topbar .btn.ghost:hover { background: rgba(255,255,255,.12); }
+
+    main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 64px; }
+
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px; box-shadow: var(--shadow);
+    }
+    .card .label { font-size: .76rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    .card .value { font-size: 1.45rem; font-weight: 700; color: var(--forest); margin-top: 4px; }
+    .card.alert .value { color: var(--caution-text); }
+    .card.danger .value { color: var(--danger-text); }
+
+    .toolbar {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 14px;
+      box-shadow: var(--shadow);
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; min-width: 120px; }
+    .field.grow { flex: 1 1 200px; }
+    .field label { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+    .field input, .field select {
+      padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fdfcf9; color: var(--text);
+    }
+    .field input:focus, .field select:focus { outline: 2px solid var(--primary); border-color: var(--primary); }
+    .toolbar .spacer { flex: 1 1 auto; }
+    .toolbar-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .table-wrap {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: var(--shadow); overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; min-width: 860px; }
+    th, td { padding: 11px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; font-size: .9rem; }
+    th { font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: #faf7f0; }
+    tbody tr:hover { background: #fbf9f4; }
+    tbody tr:last-child td { border-bottom: none; }
+    .order-id { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .78rem; word-break: break-all; }
+    .sub { color: var(--muted); font-size: .8rem; }
+    .empty { padding: 36px 16px; text-align: center; color: var(--muted); }
+
+    .badge {
+      display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: .74rem; font-weight: 600;
+      border: 1px solid transparent; white-space: nowrap; margin: 2px 4px 2px 0;
+    }
+    .badge.safe { background: var(--safe-bg); color: var(--safe-text); border-color: var(--safe-border); }
+    .badge.caution { background: var(--caution-bg); color: var(--caution-text); border-color: var(--caution-border); }
+    .badge.danger { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
+    .badge.info { background: var(--info-bg); color: var(--info-text); border-color: var(--info-border); }
+    .badge.neutral { background: #efece4; color: #555; border-color: #d8d4c9; }
+    .tracking { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem; }
+
+    /* Drawer */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(26, 26, 26, .45); z-index: 30;
+      display: flex; justify-content: flex-end;
+    }
+    .drawer {
+      width: min(680px, 100%); height: 100%; background: var(--bg); overflow-y: auto;
+      padding: 20px; box-shadow: -4px 0 24px rgba(0,0,0,.18);
+    }
+    .drawer-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 16px; }
+    .drawer-head h2 { margin: 0; font-size: 1.1rem; color: var(--forest); }
+    .drawer-section {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px; margin-bottom: 12px;
+    }
+    .drawer-section h3 { margin: 0 0 10px; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    .kv { display: grid; grid-template-columns: 130px 1fr; gap: 6px 10px; font-size: .9rem; }
+    .kv dt { color: var(--muted); margin: 0; }
+    .kv dd { margin: 0; word-break: break-word; }
+    .items-table { width: 100%; min-width: 0; }
+    .items-table th, .items-table td { padding: 7px 6px; font-size: .86rem; }
+    .total-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: .9rem; }
+    .total-row.strong { font-weight: 700; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 9px; }
+    .event-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+    .event-list li { border-left: 3px solid var(--primary); padding: 2px 0 2px 10px; }
+    .event-list .when { font-size: .74rem; color: var(--muted); }
+    .event-list .msg { font-size: .87rem; word-break: break-word; }
+    .event-list li.type-label_error, .event-list li.type-manual_review, .event-list li.type-canceled { border-left-color: var(--danger-border); }
+    .event-list li.type-awaiting_balance { border-left-color: var(--caution-border); }
+    .event-list li.type-note { border-left-color: var(--cta); }
+    .event-msg.note { white-space: pre-wrap; }
+    .note-box { display: flex; gap: 8px; align-items: end; }
+    .note-box textarea {
+      flex: 1; min-height: 62px; resize: vertical; padding: 9px 10px; border: 1px solid var(--border);
+      border-radius: 8px; background: #fdfcf9;
+    }
+    .drawer-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    a.btn { text-decoration: none; }
+    a.btn.ghost { color: var(--forest); }
+
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: var(--forest); color: #fff; padding: 11px 18px; border-radius: 999px;
+      font-size: .88rem; box-shadow: 0 4px 18px rgba(0,0,0,.22); z-index: 50; max-width: 92vw;
+    }
+    .toast.error { background: var(--danger-border); }
+
+    @media (max-width: 640px) {
+      .topbar { padding: 12px 14px; }
+      .topbar .brand span { display: none; }
+      main { padding: 16px 10px 56px; }
+      .kv { grid-template-columns: 105px 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Login -->
+  <div id="loginView" class="login-wrap">
+    <form id="loginForm" class="login-card" autocomplete="off">
+      <h1>Painel da Ecotenébrios</h1>
+      <p>Área restrita para acompanhar pedidos e etiquetas.</p>
+      <div id="loginError" class="login-error hidden"></div>
+      <input id="loginPassword" type="password" placeholder="Senha de acesso" autocomplete="current-password" required>
+      <button id="loginButton" type="submit" class="btn block">Entrar</button>
+    </form>
+  </div>
+
+  <!-- Painel -->
+  <div id="appView" class="hidden">
+    <header class="topbar">
+      <div class="brand">Ecotenébrios <span>· Painel de Pedidos</span></div>
+      <div class="actions">
+        <button id="refreshTop" class="btn ghost small">Atualizar</button>
+        <button id="logoutButton" class="btn ghost small">Sair</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="summaryCards" class="cards"></section>
+
+      <section class="toolbar">
+        <div class="field grow">
+          <label for="fQuery">Buscar</label>
+          <input id="fQuery" type="search" placeholder="Pedido, cliente, WhatsApp, rastreio, cidade...">
+        </div>
+        <div class="field">
+          <label for="fStatus">Status</label>
+          <select id="fStatus">
+            <option value="todos">Todos</option>
+            <option value="pendentes">Pendentes / alertas</option>
+            <option value="label_issued">Etiqueta emitida</option>
+            <option value="awaiting_balance">Aguardando saldo ME</option>
+            <option value="label_error">Erro na etiqueta</option>
+            <option value="manual_review">Revisão manual</option>
+            <option value="label_processing">Emitindo etiqueta</option>
+            <option value="paid">Pago</option>
+            <option value="posted">Postado</option>
+            <option value="delivered">Entregue</option>
+            <option value="enviados">Já enviados</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fFrom">De</label>
+          <input id="fFrom" type="date">
+        </div>
+        <div class="field">
+          <label for="fTo">Até</label>
+          <input id="fTo" type="date">
+        </div>
+        <div class="spacer"></div>
+        <div class="toolbar-buttons">
+          <button id="syncAllButton" class="btn ghost">Sincronizar rastreios</button>
+          <button id="exportButton" class="btn ghost">Exportar CSV</button>
+        </div>
+      </section>
+
+      <section class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Pedido / Data</th>
+              <th>Cliente</th>
+              <th>Itens</th>
+              <th>Total</th>
+              <th>Status</th>
+              <th>Rastreio</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="ordersBody"></tbody>
+        </table>
+        <div id="ordersEmpty" class="empty hidden">Nenhum pedido encontrado com esses filtros.</div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Detalhe -->
+  <div id="drawerOverlay" class="overlay hidden">
+    <aside class="drawer" role="dialog" aria-modal="true" aria-label="Detalhes do pedido">
+      <div class="drawer-head">
+        <div>
+          <h2 id="drawerTitle">Pedido</h2>
+          <div id="drawerBadges" style="margin-top:6px"></div>
+        </div>
+        <button id="drawerClose" class="btn ghost small">Fechar</button>
+      </div>
+      <div id="drawerBody"></div>
+    </aside>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const API_BASE = 'https://ecotenebrios-frete.vercel.app';
+    const SESSION_KEY = 'eco_admin_session_v1';
+
+    const state = {
+      token: null,
+      expiresAt: null,
+      orders: [],
+      summary: null,
+      currentOrder: null,
+      filters: { q: '', status: 'todos', from: '', to: '' },
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function money(value) {
+      const n = Number(value || 0);
+      return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    function formatDateTime(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '—';
+      return d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    }
+
+    function formatDate(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '—';
+      return d.toLocaleDateString('pt-BR');
+    }
+
+    const STATUS_META = {
+      label_issued: { label: 'Etiqueta emitida', tone: 'safe' },
+      delivered: { label: 'Entregue', tone: 'safe' },
+      posted: { label: 'Postado', tone: 'info' },
+      awaiting_balance: { label: 'Aguardando saldo ME', tone: 'caution' },
+      label_error: { label: 'Erro na etiqueta', tone: 'danger' },
+      manual_review: { label: 'Revisão manual', tone: 'danger' },
+      label_processing: { label: 'Emitindo etiqueta', tone: 'info' },
+      paid: { label: 'Pago', tone: 'info' },
+      pending_payment: { label: 'Aguardando pagamento', tone: 'neutral' },
+      canceled: { label: 'Cancelado', tone: 'neutral' },
+    };
+
+    function badgeForOrder(order) {
+      const meta = STATUS_META[order.status] || { label: order.status || '—', tone: 'neutral' };
+      return `<span class="badge ${meta.tone}">${escapeHtml(order.statusLabel || meta.label)}</span>`;
+    }
+
+    function toast(message, isError = false) {
+      const el = $('toast');
+      el.textContent = message;
+      el.className = 'toast' + (isError ? ' error' : '');
+      el.classList.remove('hidden');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function saveSession(token, expiresAt) {
+      state.token = token;
+      state.expiresAt = expiresAt;
+      try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token, expiresAt })); } catch {}
+    }
+
+    function clearSession() {
+      state.token = null;
+      state.expiresAt = null;
+      state.currentOrder = null;
+      try { sessionStorage.removeItem(SESSION_KEY); } catch {}
+    }
+
+    function restoreSession() {
+      try {
+        const raw = sessionStorage.getItem(SESSION_KEY);
+        if (!raw) return false;
+        const data = JSON.parse(raw);
+        if (!data.token || !data.expiresAt) return false;
+        if (new Date(data.expiresAt).getTime() <= Date.now()) return false;
+        state.token = data.token;
+        state.expiresAt = data.expiresAt;
+        return true;
+      } catch { return false; }
+    }
+
+    async function api(action, { method = 'GET', body = null, params = null, raw = false } = {}) {
+      const url = new URL(`${API_BASE}/api/admin`);
+      url.searchParams.set('action', action);
+      if (params) {
+        Object.entries(params).forEach(([k, v]) => { if (v !== '' && v != null) url.searchParams.set(k, v); });
+      }
+      const headers = {};
+      if (state.token) headers.Authorization = `Bearer ${state.token}`;
+      if (body) headers['Content-Type'] = 'application/json';
+
+      let res;
+      try {
+        res = await fetch(url.toString(), { method, headers, body: body ? JSON.stringify(body) : undefined });
+      } catch {
+        throw new Error('Não foi possível conectar ao servidor.');
+      }
+
+      if (res.status === 401) {
+        clearSession();
+        showLogin('Sua sessão expirou. Entre novamente.');
+        throw new Error('Sessão inválida.');
+      }
+      if (raw) {
+        if (!res.ok) throw new Error('Falha ao exportar CSV.');
+        return res;
+      }
+      let data = {};
+      try { data = await res.json(); } catch {}
+      if (!res.ok) throw new Error(data.error || data.detail || `Erro (${res.status}).`);
+      return data;
+    }
+
+    function showLogin(message = '') {
+      $('appView').classList.add('hidden');
+      $('drawerOverlay').classList.add('hidden');
+      $('loginView').classList.remove('hidden');
+      const err = $('loginError');
+      if (message) { err.textContent = message; err.classList.remove('hidden'); }
+      else { err.classList.add('hidden'); }
+      $('loginPassword').value = '';
+      $('loginPassword').focus();
+    }
+
+    async function showApp() {
+      $('loginView').classList.add('hidden');
+      $('appView').classList.remove('hidden');
+      await loadAll();
+    }
+
+    async function loadAll() {
+      await Promise.all([loadSummary(), loadOrders()]);
+    }
+
+    async function loadSummary() {
+      const data = await api('summary');
+      state.summary = data.summary;
+      renderSummary();
+    }
+
+    function renderSummary() {
+      const s = state.summary || {};
+      const cards = [
+        { label: 'Pedidos', value: s.totalOrders ?? 0 },
+        { label: 'Receita total', value: money(s.revenueTotal) },
+        { label: 'Receita do mês', value: money(s.revenueMonth) },
+        { label: 'Etiquetas emitidas', value: s.labelIssued ?? 0 },
+        { label: 'Aguardando saldo', value: s.awaitingBalance ?? 0, cls: (s.awaitingBalance || 0) > 0 ? 'alert' : '' },
+        { label: 'Erros / revisão', value: s.errors ?? 0, cls: (s.errors || 0) > 0 ? 'danger' : '' },
+        { label: 'Enviados / entregues', value: s.postedOrDelivered ?? 0 },
+        { label: 'Custo em etiquetas', value: money(s.labelCostTotal) },
+      ];
+      $('summaryCards').innerHTML = cards.map((c) => `
+        <div class="card ${c.cls || ''}">
+          <div class="label">${escapeHtml(c.label)}</div>
+          <div class="value">${escapeHtml(c.value)}</div>
+        </div>`).join('');
+    }
+
+    function currentFilters() {
+      return {
+        q: $('fQuery').value.trim(),
+        status: $('fStatus').value,
+        from: $('fFrom').value,
+        to: $('fTo').value,
+      };
+    }
+
+    async function loadOrders() {
+      const filters = currentFilters();
+      state.filters = filters;
+      const data = await api('orders', { params: filters });
+      state.orders = data.orders || [];
+      renderOrders();
+    }
+
+    function renderOrders() {
+      const body = $('ordersBody');
+      const orders = state.orders;
+      $('ordersEmpty').classList.toggle('hidden', orders.length > 0);
+      body.innerHTML = orders.map((o) => {
+        const items = (o.items || []).map((i) => `${i.quantity}x ${escapeHtml(i.name)}`).join('<br>');
+        const tracking = o.shipping?.tracking
+          ? `<span class="tracking">${escapeHtml(o.shipping.tracking)}</span>`
+          : '<span class="sub">—</span>';
+        const canEmit = ['awaiting_balance', 'label_error', 'manual_review', 'paid'].includes(o.status)
+          || ['awaiting_balance', 'label_error', 'manual_review', 'not_started'].includes(o.fulfillment?.status);
+        return `
+          <tr>
+            <td>
+              <div class="order-id">${escapeHtml(o.id)}</div>
+              <div class="sub">${escapeHtml(formatDateTime(o.paidAt || o.createdAt))}</div>
+            </td>
+            <td>
+              <div>${escapeHtml(o.customer?.name || '—')}</div>
+              <div class="sub">${escapeHtml([o.customer?.city, o.customer?.uf].filter(Boolean).join('/') || '—')}</div>
+            </td>
+            <td>${items || '—'}</td>
+            <td><strong>${escapeHtml(money(o.totals?.total ?? o.payment?.amount))}</strong>
+              <div class="sub">${escapeHtml(o.shipping?.carrier || '')}${o.shipping?.service ? ' · ' + escapeHtml(o.shipping.service) : ''}</div>
+            </td>
+            <td>${badgeForOrder(o)}
+              ${o.fulfillment?.error ? `<div class="sub" style="color:var(--danger-text);max-width:230px">${escapeHtml(o.fulfillment.error)}</div>` : ''}
+            </td>
+            <td>${tracking}</td>
+            <td>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="btn ghost small" data-view="${escapeHtml(o.id)}">Ver</button>
+                ${canEmit ? `<button class="btn cta small" data-emit="${escapeHtml(o.id)}">Emitir</button>` : ''}
+              </div>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    function customerAddress(o) {
+      const s = o.shipping || {};
+      const parts = [s.street, s.number, s.complement, s.neighborhood, s.city, s.uf].filter(Boolean);
+      return parts.join(', ');
+    }
+
+    function renderDrawer(order) {
+      const o = order;
+      const f = o.fulfillment || {};
+      const c = o.customer || {};
+      const s = o.shipping || {};
+      const t = o.totals || {};
+      const p = o.payment || {};
+      const links = o.links || {};
+
+      $('drawerTitle').textContent = `Pedido ${o.id}`;
+      $('drawerBadges').innerHTML = [
+        `<span class="badge ${(STATUS_META[o.status] || {}).tone || 'neutral'}">${escapeHtml(o.statusLabel || o.status)}</span>`,
+        f.meStatus ? `<span class="badge info">Melhor Envio: ${escapeHtml(f.meStatus)}</span>` : '',
+      ].join('');
+
+      const itemsRows = (o.items || []).map((i) => `
+        <tr>
+          <td>${escapeHtml(i.name)}</td>
+          <td style="text-align:center">${escapeHtml(i.quantity)}</td>
+          <td style="text-align:right">${escapeHtml(money(i.unitPrice))}</td>
+          <td style="text-align:right">${escapeHtml(money(i.total ?? i.unitPrice * i.quantity))}</td>
+        </tr>`).join('');
+
+      const events = (o.events || []).slice().reverse().map((ev) => `
+        <li class="type-${escapeHtml(ev.type || '')}">
+          <div class="when">${escapeHtml(formatDateTime(ev.at))}</div>
+          <div class="msg event-msg ${ev.type === 'note' ? 'note' : ''}">${escapeHtml(ev.message)}</div>
+        </li>`).join('');
+
+      const canEmit = !['label_issued', 'delivered', 'posted'].includes(f.status) && !['label_issued', 'delivered', 'posted', 'canceled'].includes(o.status);
+
+      $('drawerBody').innerHTML = `
+        <div class="drawer-actions">
+          ${canEmit ? `<button class="btn cta" id="dEmit">Emitir etiqueta agora</button>` : ''}
+          <button class="btn ghost" id="dSync">Sincronizar rastreio</button>
+          ${links.label ? `<a class="btn" href="${escapeHtml(links.label)}" target="_blank" rel="noopener">Imprimir etiqueta</a>` : ''}
+          ${links.whatsapp ? `<a class="btn ghost" href="${escapeHtml(links.whatsapp)}" target="_blank" rel="noopener">WhatsApp do cliente</a>` : ''}
+        </div>
+
+        ${f.error ? `<div class="drawer-section" style="border-color:var(--danger-border);background:var(--danger-bg);color:var(--danger-text)"><h3 style="color:var(--danger-text)">Último erro</h3><div style="font-size:.88rem;word-break:break-word">${escapeHtml(f.error)}</div></div>` : ''}
+
+        <div class="drawer-section">
+          <h3>Cliente</h3>
+          <dl class="kv">
+            <dt>Nome</dt><dd>${escapeHtml(c.name || '—')}</dd>
+            <dt>WhatsApp</dt><dd>${escapeHtml(c.whatsapp || '—')}</dd>
+            <dt>CPF</dt><dd>${escapeHtml(c.cpf || '—')}</dd>
+            <dt>Pet</dt><dd>${escapeHtml(c.pet || '—')}</dd>
+            <dt>Endereço</dt><dd>${escapeHtml(customerAddress(o) || '—')}</dd>
+            <dt>CEP</dt><dd>${escapeHtml(s.cep || '—')}</dd>
+          </dl>
+        </div>
+
+        <div class="drawer-section">
+          <h3>Itens</h3>
+          <table class="items-table">
+            <thead><tr><th>Produto</th><th style="text-align:center">Qtd</th><th style="text-align:right">Unit.</th><th style="text-align:right">Total</th></tr></thead>
+            <tbody>${itemsRows || '<tr><td colspan="4">—</td></tr>'}</tbody>
+          </table>
+          <div style="margin-top:10px">
+            <div class="total-row"><span>Produtos</span><span>${escapeHtml(money(t.products))}</span></div>
+            <div class="total-row"><span>Frete cobrado do cliente</span><span>${escapeHtml(money(t.shippingCharged ?? s.charged))}</span></div>
+            <div class="total-row strong"><span>Total pago</span><span>${escapeHtml(money(p.amount ?? t.total))}</span></div>
+          </div>
+        </div>
+
+        <div class="drawer-section">
+          <h3>Pagamento</h3>
+          <dl class="kv">
+            <dt>ID Mercado Pago</dt><dd class="order-id">${escapeHtml(p.id || '—')}</dd>
+            <dt>Método</dt><dd>${escapeHtml(p.method || '—')}</dd>
+            <dt>Status</dt><dd>${escapeHtml(p.status || '—')}</dd>
+            <dt>Pago em</dt><dd>${escapeHtml(formatDateTime(p.paidAt))}</dd>
+          </dl>
+        </div>
+
+        <div class="drawer-section">
+          <h3>Envio e etiqueta</h3>
+          <dl class="kv">
+            <dt>Transportadora</dt><dd>${escapeHtml(s.carrier || '—')}</dd>
+            <dt>Serviço</dt><dd>${escapeHtml(s.serviceName || '—')}</dd>
+            <dt>Status Melhor Envio</dt><dd>${escapeHtml(f.meStatus || '—')}</dd>
+            <dt>Rastreio</dt><dd class="tracking">${escapeHtml(f.tracking || '—')}</dd>
+            <dt>Envio ME</dt><dd class="order-id">${escapeHtml(f.melhorenvioOrderId || '—')}</dd>
+            <dt>Protocolo</dt><dd class="order-id">${escapeHtml(f.protocol || '—')}</dd>
+            <dt>Etiqueta paga</dt><dd>${escapeHtml(formatDateTime(f.paidAt))}${f.shippingPaid != null ? ' · ' + escapeHtml(money(f.shippingPaid)) : ''}</dd>
+            <dt>Etiqueta gerada</dt><dd>${escapeHtml(formatDateTime(f.generatedAt))}</dd>
+            <dt>Última sincronização</dt><dd>${escapeHtml(formatDateTime(o.lastSyncAt))}</dd>
+          </dl>
+          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+            ${links.label ? `<a class="btn small" href="${escapeHtml(links.label)}" target="_blank" rel="noopener">Abrir etiqueta</a>` : ''}
+            ${links.sucesso ? `<a class="btn ghost small" href="${escapeHtml(links.sucesso)}" target="_blank" rel="noopener">Página do cliente</a>` : ''}
+            ${links.mercadopago ? `<a class="btn ghost small" href="${escapeHtml(links.mercadopago)}" target="_blank" rel="noopener">Mercado Pago</a>` : ''}
+          </div>
+        </div>
+
+        <div class="drawer-section">
+          <h3>Anotação interna</h3>
+          <div class="note-box">
+            <textarea id="dNote" placeholder="Ex.: cliente pediu para entregar na portaria..."></textarea>
+            <button class="btn" id="dSaveNote">Salvar</button>
+          </div>
+        </div>
+
+        <div class="drawer-section">
+          <h3>Histórico</h3>
+          <ul class="event-list">${events || '<li><div class="msg">Sem eventos registrados.</div></li>'}</ul>
+        </div>
+      `;
+
+      $('drawerOverlay').classList.remove('hidden');
+
+      const emitBtn = $('dEmit');
+      if (emitBtn) emitBtn.addEventListener('click', () => emitOrder(o.id));
+
+      $('dSync').addEventListener('click', async () => {
+        $('dSync').disabled = true;
+        try {
+          const data = await api('sync', { method: 'POST', params: { id: o.id } });
+          if (data.order) {
+            state.currentOrder = data.order;
+            renderDrawer(data.order);
+          }
+          toast(data.result?.error ? `Sincronizado com aviso: ${data.result.error}` : 'Rastreio sincronizado.', !!data.result?.error);
+          loadAll();
+        } catch (e) { toast(e.message, true); }
+        finally { const b = $('dSync'); if (b) b.disabled = false; }
+      });
+
+      $('dSaveNote').addEventListener('click', async () => {
+        const note = $('dNote').value.trim();
+        if (!note) return toast('Escreva uma anotação primeiro.', true);
+        $('dSaveNote').disabled = true;
+        try {
+          const data = await api('note', { method: 'POST', body: { id: o.id, note } });
+          if (data.order) { state.currentOrder = data.order; renderDrawer(data.order); }
+          toast('Anotação salva.');
+        } catch (e) { toast(e.message, true); }
+        finally { const b = $('dSaveNote'); if (b) b.disabled = false; }
+      });
+    }
+
+    async function openOrder(id) {
+      try {
+        const data = await api('order', { params: { id } });
+        state.currentOrder = data.order;
+        renderDrawer(data.order);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function emitOrder(id) {
+      const ok = window.confirm('Tentar emitir a etiqueta deste pedido agora? Isso cobra o saldo do Melhor Envio.');
+      if (!ok) return;
+      toast('Emitindo etiqueta...');
+      try {
+        const data = await api('emitir', { method: 'POST', params: { id } });
+        if (data.order) {
+          state.currentOrder = data.order;
+          if (!$('drawerOverlay').classList.contains('hidden')) renderDrawer(data.order);
+        }
+        const issued = data.order?.fulfillment?.status === 'label_issued';
+        const err = data.order?.fulfillment?.error;
+        toast(issued ? 'Etiqueta emitida!' : (err ? `Ainda não foi possível: ${err}` : 'Tentativa concluída.'), !issued);
+        loadAll();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function syncAll() {
+      const btn = $('syncAllButton');
+      btn.disabled = true;
+      btn.textContent = 'Sincronizando...';
+      try {
+        const data = await api('sync', { method: 'POST' });
+        const changed = (data.results || []).filter((r) => r.updated).length;
+        const errors = (data.results || []).filter((r) => r.error).length;
+        toast(`Sincronização concluída: ${changed} atualizado(s)${errors ? `, ${errors} com erro` : ''}.`, errors > 0);
+        await loadAll();
+      } catch (e) { toast(e.message, true); }
+      finally { btn.disabled = false; btn.textContent = 'Sincronizar rastreios'; }
+    }
+
+    async function exportCsv() {
+      const btn = $('exportButton');
+      btn.disabled = true;
+      try {
+        const res = await api('export', { params: currentFilters(), raw: true });
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const cd = res.headers.get('Content-Disposition') || '';
+        const match = /filename="([^"]+)"/.exec(cd);
+        a.href = url;
+        a.download = match ? match[1] : 'pedidos-ecotenebrios.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        toast('CSV exportado.');
+      } catch (e) { toast(e.message, true); }
+      finally { btn.disabled = false; }
+    }
+
+    /* Eventos */
+    $('loginForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const password = $('loginPassword').value;
+      const btn = $('loginButton');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`${API_BASE}/api/admin?action=login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password }),
+        });
+        let data = {};
+        try { data = await res.json(); } catch {}
+        if (!res.ok) throw new Error(data.error || 'Não foi possível entrar.');
+        saveSession(data.token, data.expiresAt);
+        await showApp();
+      } catch (e) {
+        const err = $('loginError');
+        err.textContent = e.message;
+        err.classList.remove('hidden');
+      } finally { btn.disabled = false; }
+    });
+
+    $('logoutButton').addEventListener('click', () => {
+      clearSession();
+      showLogin();
+    });
+
+    $('refreshTop').addEventListener('click', async () => {
+      try { await loadAll(); toast('Dados atualizados.'); }
+      catch (e) { toast(e.message, true); }
+    });
+
+    let filterTimer = null;
+    function scheduleFilter() {
+      clearTimeout(filterTimer);
+      filterTimer = setTimeout(() => {
+        loadOrders().catch((e) => toast(e.message, true));
+      }, 300);
+    }
+    $('fQuery').addEventListener('input', scheduleFilter);
+    $('fStatus').addEventListener('change', scheduleFilter);
+    $('fFrom').addEventListener('change', scheduleFilter);
+    $('fTo').addEventListener('change', scheduleFilter);
+    $('syncAllButton').addEventListener('click', syncAll);
+    $('exportButton').addEventListener('click', exportCsv);
+
+    $('ordersBody').addEventListener('click', (ev) => {
+      const viewBtn = ev.target.closest('[data-view]');
+      if (viewBtn) return openOrder(viewBtn.getAttribute('data-view'));
+      const emitBtn = ev.target.closest('[data-emit]');
+      if (emitBtn) return emitOrder(emitBtn.getAttribute('data-emit'));
+    });
+
+    $('drawerClose').addEventListener('click', () => $('drawerOverlay').classList.add('hidden'));
+    $('drawerOverlay').addEventListener('click', (ev) => {
+      if (ev.target === $('drawerOverlay')) $('drawerOverlay').classList.add('hidden');
+    });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') $('drawerOverlay').classList.add('hidden');
+    });
+
+    (async function init() {
+      if (restoreSession()) {
+        try { await showApp(); return; }
+        catch { clearSession(); }
+      }
+      showLogin();
+    })();
+  </script>
+</body>
+</html>

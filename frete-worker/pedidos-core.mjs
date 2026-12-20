@@ -150,6 +150,15 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+export function pushEvent(order, type, message) {
+  order.events = Array.isArray(order.events) ? order.events : [];
+  const msg = String(message || '');
+  const last = order.events[order.events.length - 1];
+  if (last && last.type === type && last.message === msg) return;
+  order.events.push({ at: nowIso(), type, message: msg });
+  if (order.events.length > 100) order.events = order.events.slice(-100);
+}
+
 function sanitizeOrderId(raw) {
   return String(raw || '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120);
 }
@@ -283,6 +292,8 @@ export function buildOrderFromPayment(payment, existing = null) {
       shippingPaid: null,
       error: null,
     },
+    events: Array.isArray(existing?.events) ? existing.events : [],
+    lastSyncAt: existing?.lastSyncAt || null,
   };
   return order;
 }
@@ -424,6 +435,7 @@ async function attemptFulfillment(env, order) {
     f.status = 'manual_review';
     f.error = resolved.error;
     order.status = 'manual_review';
+    pushEvent(order, 'manual_review', resolved.error || 'Revisão manual necessária');
     await saveOrder(env, order);
     return;
   }
@@ -441,6 +453,7 @@ async function attemptFulfillment(env, order) {
       f.status = 'label_error';
       f.error = msg;
       order.status = 'label_error';
+      pushEvent(order, 'label_error', msg);
       await saveOrder(env, order);
       return;
     }
@@ -448,6 +461,7 @@ async function attemptFulfillment(env, order) {
     f.protocol = cart.data.protocol || null;
     f.shippingQuoted = Number(cart.data.price ?? cart.data.quote ?? NaN);
     if (Number.isFinite(f.shippingQuoted)) order.shipping.quotedAtCart = f.shippingQuoted;
+    pushEvent(order, 'cart_created', `Envio criado no Melhor Envio${f.protocol ? ' (' + f.protocol + ')' : ''}`);
     await saveOrder(env, order);
   }
 
@@ -466,6 +480,7 @@ async function attemptFulfillment(env, order) {
         f.status = isBalanceError(msg) ? 'awaiting_balance' : 'label_error';
         f.error = msg;
         order.status = f.status;
+        pushEvent(order, f.status, msg);
         await saveOrder(env, order);
         return;
       }
@@ -473,6 +488,7 @@ async function attemptFulfillment(env, order) {
     const paidOrder = checkout.data?.purchase?.orders?.[0];
     f.paidAt = paidOrder?.paid_at || nowIso();
     if (paidOrder && Number.isFinite(Number(paidOrder.price))) f.shippingPaid = Number(paidOrder.price);
+    pushEvent(order, 'label_paid', `Etiqueta paga no Melhor Envio${Number.isFinite(f.shippingPaid) ? ' (R$ ' + f.shippingPaid.toFixed(2).replace('.', ',') + ')' : ''}`);
     await saveOrder(env, order);
   }
 
@@ -489,10 +505,12 @@ async function attemptFulfillment(env, order) {
       f.status = 'label_error';
       f.error = msg;
       order.status = 'label_error';
+      pushEvent(order, 'label_error', msg);
       await saveOrder(env, order);
       return;
     }
     f.generatedAt = nowIso();
+    pushEvent(order, 'label_generated', 'Etiqueta gerada');
     await saveOrder(env, order);
   }
 
@@ -520,6 +538,7 @@ async function attemptFulfillment(env, order) {
   f.issuedAt = nowIso();
   f.error = null;
   order.status = 'label_issued';
+  pushEvent(order, 'label_issued', `Etiqueta emitida${f.tracking ? ' • Rastreio ' + f.tracking : ''}`);
   await saveOrder(env, order);
 }
 
@@ -595,6 +614,9 @@ export async function processPayment(env, paymentId, { force = false, expectedRe
   const order = buildOrderFromPayment(payment, existing);
   order.status = existing?.status === 'label_issued' ? 'label_issued' : 'paid';
   const f = order.fulfillment;
+  if (!existing) {
+    pushEvent(order, 'payment_approved', `Pagamento aprovado via ${payment.payment_method_id || 'Mercado Pago'} (R$ ${Number(payment.transaction_amount || 0).toFixed(2).replace('.', ',')})`);
+  }
 
   // Já emitido: devolve resumo sem repetir nada
   if (f.status === 'label_issued') {
@@ -625,6 +647,7 @@ export async function processPayment(env, paymentId, { force = false, expectedRe
     f.status = 'label_error';
     f.error = String(e?.message || e);
     order.status = 'label_error';
+    pushEvent(order, 'label_error', f.error);
     await saveOrder(env, order);
   }
 
@@ -645,4 +668,83 @@ export async function retryOrderByOrderId(env, orderId) {
   if (!order) return { status: 404, data: { error: 'Pedido não encontrado.' } };
   if (order.payment?.id) return processPayment(env, order.payment.id, { force: true });
   return { status: 400, data: { error: 'Pedido sem pagamento associado.' } };
+}
+
+// Atualiza status/rastreio de um pedido direto no Melhor Envio.
+export async function syncOrderWithMelhorEnvio(env, order) {
+  const f = order.fulfillment || (order.fulfillment = {});
+  if (!f.melhorenvioOrderId) return { updated: false, error: 'Pedido ainda sem envio no Melhor Envio.' };
+
+  const detail = await meRequest(env, 'GET', `/api/v2/me/orders/${encodeURIComponent(f.melhorenvioOrderId)}`);
+  if (!detail.ok || !detail.data) {
+    return { updated: false, error: extractMeError(detail.data) || `Falha ao consultar o Melhor Envio (HTTP ${detail.status}).` };
+  }
+  const d = detail.data;
+  const before = { tracking: f.tracking || null, meStatus: f.meStatus || null };
+  f.tracking = d.tracking || d.self_tracking || f.tracking || null;
+  f.meStatus = d.status || f.meStatus || null;
+  if (Number.isFinite(Number(d.price))) f.shippingPaid = Number(d.price);
+  f.paidAt = d.paid_at || f.paidAt || null;
+  f.generatedAt = d.generated_at || f.generatedAt || null;
+  f.postedAt = d.posted_at || f.postedAt || null;
+  f.deliveredAt = d.delivered_at || f.deliveredAt || null;
+
+  if (!f.labelUrl && f.generatedAt) {
+    try {
+      const printRes = await meRequest(env, 'POST', '/api/v2/me/shipment/print', { orders: [f.melhorenvioOrderId], mode: 'public' });
+      if (printRes.ok && printRes.data?.url) f.labelUrl = printRes.data.url;
+    } catch {}
+  }
+
+  const st = String(f.meStatus || '').toLowerCase();
+  if (st === 'delivered' && order.status !== 'delivered') {
+    order.status = 'delivered';
+    pushEvent(order, 'delivered', 'Envio entregue');
+  } else if (st === 'posted' && order.status !== 'posted' && order.status !== 'delivered') {
+    order.status = 'posted';
+    pushEvent(order, 'posted', 'Envio postado');
+  } else if ((st === 'canceled' || st === 'cancelled') && order.status !== 'canceled') {
+    order.status = 'canceled';
+    pushEvent(order, 'canceled', 'Envio cancelado no Melhor Envio');
+  } else if (f.status !== 'label_issued' && (st === 'released' || st === 'paid' || st === 'generated' || st === 'posted' || st === 'delivered')) {
+    f.status = 'label_issued';
+    if (!f.issuedAt) f.issuedAt = nowIso();
+    if (!f.generatedAt && ['generated', 'posted', 'delivered'].includes(st)) f.generatedAt = nowIso();
+    order.status = order.status === 'label_processing' ? 'label_issued' : order.status;
+    pushEvent(order, 'label_issued', `Etiqueta emitida${f.tracking ? ' • Rastreio ' + f.tracking : ''}`);
+  }
+
+  order.lastSyncAt = nowIso();
+  await saveOrder(env, order);
+  return {
+    updated: before.tracking !== (f.tracking || null) || before.meStatus !== (f.meStatus || null),
+    order,
+  };
+}
+
+export async function syncActiveOrders(env) {
+  const orders = await listOrders(env, { limit: 100 });
+  const results = [];
+  for (const order of orders) {
+    const st = String(order.fulfillment?.meStatus || '').toLowerCase();
+    if (!order.fulfillment?.melhorenvioOrderId) continue;
+    if (st === 'delivered' || st === 'canceled' || st === 'cancelled') continue;
+    try {
+      const r = await syncOrderWithMelhorEnvio(env, order);
+      results.push({ id: order.id, updated: !!r.updated, error: r.error || null, meStatus: order.fulfillment?.meStatus || null });
+    } catch (e) {
+      results.push({ id: order.id, updated: false, error: String(e?.message || e) });
+    }
+  }
+  return results;
+}
+
+export async function addOrderNote(env, orderId, note) {
+  const order = await getOrderById(env, orderId);
+  if (!order) return { status: 404, data: { error: 'Pedido não encontrado.' } };
+  const text = String(note || '').trim().slice(0, 500);
+  if (!text) return { status: 400, data: { error: 'Anotação vazia.' } };
+  pushEvent(order, 'note', text);
+  await saveOrder(env, order);
+  return { status: 200, data: { ok: true, order } };
 }
