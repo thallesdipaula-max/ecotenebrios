@@ -2,5 +2,10 @@
   "version": 2,
   "rewrites": [
     { "source": "/", "destination": "/api/frete" }
-  ]
+  ],
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 60
+    }
+  }
 }

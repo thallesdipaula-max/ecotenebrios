@@ -207,7 +207,7 @@
         <div class="success-container">
             <div class="success-icon" aria-hidden="true"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#1F5E3B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></div>
             <h1 class="success-title" id="successTitle">Obrigado pela sua compra!</h1>
-            <p class="success-text" id="successText">Seu pagamento foi processado com sucesso. Já estamos preparando o envio do seu pedido.</p><div id="orderSummaryBox" class="address-box" style="display:none;border-style:solid;background:#FAF8F3"></div>
+            <p class="success-text" id="successText">Seu pagamento foi processado com sucesso. Já estamos preparando o envio do seu pedido.</p><div id="fulfillmentBox" class="address-box" aria-live="polite" style="display:none;border-style:solid;background:#F3F8F2;text-align:left"></div><div id="orderSummaryBox" class="address-box" style="display:none;border-style:solid;background:#FAF8F3"></div>
             
             <div class="address-box">
                 <h2>Confirmação de envio (opcional)</h2>
@@ -283,6 +283,63 @@
 
     // Processar formulário e abrir o WhatsApp com texto formatado
     var _pendingOrder = null;
+    var API_BASE = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+        ? 'http://127.0.0.1:8787'
+        : 'https://ecotenebrios-frete.vercel.app/api';
+
+    function renderFulfillment(data) {
+        var box = document.getElementById('fulfillmentBox');
+        if (!box || !data) return;
+        box.style.display = 'block';
+        box.innerHTML = '';
+        var title = document.createElement('h2');
+        var text = document.createElement('p');
+        if (data.labelIssued) {
+            title.textContent = 'Pedido registrado e etiqueta emitida ✅';
+            text.textContent = data.tracking
+                ? ('Pagamento aprovado!' + (data.carrier ? ' Envio pela ' + data.carrier + '.' : ''))
+                : 'Pagamento aprovado! O código de rastreio aparece em breve.';
+        } else {
+            title.textContent = 'Pedido registrado ✅';
+            text.textContent = data.message || 'Pagamento aprovado! Estamos preparando o seu pedido.';
+        }
+        box.appendChild(title);
+        box.appendChild(text);
+        if (data.tracking) {
+            var p = document.createElement('p');
+            p.innerHTML = '<strong>Código de rastreio:</strong> ';
+            var strong = document.createElement('span');
+            strong.textContent = data.tracking;
+            p.appendChild(strong);
+            box.appendChild(p);
+        }
+    }
+
+    async function refreshOrderStatus(pid, attempt, ref) {
+        attempt = attempt || 0;
+        var box = document.getElementById('fulfillmentBox');
+        if (!pid || !/^\d+$/.test(String(pid)) || !ref) return;
+        if (attempt === 0 && box && box.style.display === 'none') {
+            box.style.display = 'block';
+            box.innerHTML = '<h2>Registrando pedido...</h2><p>Confirmando o pagamento e emitindo a etiqueta, aguarde um instante.</p>';
+        }
+        try {
+            var r = await fetch(API_BASE + '/pedido?payment_id=' + encodeURIComponent(pid) + '&ref=' + encodeURIComponent(ref));
+            var data = await r.json();
+            if (!r.ok) throw new Error(data.error || 'Erro ao consultar pedido');
+            renderFulfillment(data);
+            var processing = ['processing', 'creating_cart', 'paying_label', 'generating_label'].indexOf(data.status) >= 0;
+            if (!data.labelIssued && processing && attempt < 6) {
+                setTimeout(function () { refreshOrderStatus(pid, attempt + 1, ref); }, 4000);
+            }
+        } catch (e) {
+            if (box && attempt === 0) {
+                box.style.display = 'block';
+                box.innerHTML = '<h2>Pedido recebido</h2><p>Não conseguimos consultar o status agora, mas seu pagamento foi aprovado. A Raíssa vai te enviar o rastreio pelo WhatsApp.</p>';
+            }
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
         var p = new URLSearchParams(location.search);
         var status = (p.get('status') || p.get('collection_status') || '').toLowerCase();
@@ -292,6 +349,16 @@
             var pEl = document.getElementById('successText');
             if (tEl) tEl.textContent = 'Pagamento em processamento';
             if (pEl) pEl.textContent = 'Assim que o Pix ou boleto for compensado pelo Mercado Pago, a Raíssa prepara e posta o seu pedido.';
+        }
+        if (status === 'approved' && pid) {
+            var ref = p.get('external_reference') || '';
+            if (!ref) {
+                try {
+                    var saved = JSON.parse(localStorage.getItem('ecotenebrios_pending_order') || 'null');
+                    if (saved && saved.externalReference) ref = saved.externalReference;
+                } catch (e) {}
+            }
+            refreshOrderStatus(pid, 0, ref);
         }
         try { _pendingOrder = JSON.parse(localStorage.getItem('ecotenebrios_pending_order') || 'null'); } catch {}
         if (_pendingOrder) {

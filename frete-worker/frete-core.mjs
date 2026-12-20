@@ -31,7 +31,7 @@ export function corsHeaders(origin) {
   const allow = ALLOWED_ORIGINS.has(origin) ? origin : 'https://ecotenebrios.com.br';
   return {
     'Access-Control-Allow-Origin': allow,
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Vary': 'Origin',
   };
@@ -108,6 +108,14 @@ export function applyBusinessRules(rawQuotes, { cepInfo, finalSubtotal, hasLive 
       const price = Number(Number(q.custom_price ?? q.price).toFixed(2));
       const days = Number(q.custom_delivery_time ?? q.delivery_time ?? 0);
       const company = q.company?.name || 'Transportadora';
+      const volumes = (Array.isArray(q.packages) ? q.packages : [])
+        .map((p) => ({
+          weight: Number(p?.weight || 0),
+          height: Number(p?.dimensions?.height || 0),
+          width: Number(p?.dimensions?.width || 0),
+          length: Number(p?.dimensions?.length || 0),
+        }))
+        .filter((v) => v.weight > 0 && v.height > 0 && v.width > 0 && v.length > 0);
       return {
         id: String(q.id),
         name: q.name || 'Envio',
@@ -117,6 +125,7 @@ export function applyBusinessRules(rawQuotes, { cepInfo, finalSubtotal, hasLive 
         days,
         isFree: false,
         isExpress: /sedex|express|\.com|package/i.test(q.name || '') || days <= 3,
+        volumes,
       };
     });
 
@@ -396,9 +405,14 @@ export async function handleCheckoutRequest(body, env, origin = '') {
       shipping_service: quote.name,
       shipping_days: quote.days,
       shipping_cost: shippingCost,
+      service_id: String(quote.id),
+      volumes_json: JSON.stringify(quote.volumes || []).slice(0, 500),
+      order_id: extRef,
       items_summary: mpItems.map((i) => `${i.quantity}x ${i.title}`).join(' | '),
     },
   };
+  const publicApiBase = String(env.PUBLIC_API_BASE || 'https://ecotenebrios-frete.vercel.app').replace(/\/+$/, '');
+  prefPayload.notification_url = `${publicApiBase}/api/webhook-mp`;
   if (!isLocalOrigin) {
     prefPayload.auto_return = 'approved';
   }
