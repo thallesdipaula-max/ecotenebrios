@@ -14,20 +14,26 @@ import {
 } from './pedidos-core.mjs';
 
 const TOKEN_TTL_SECONDS = 8 * 60 * 60;
-const LOGIN_WINDOW_MS = 10 * 60 * 1000;
-const LOGIN_MAX_ATTEMPTS = 6;
+const IP_WINDOW_MS = 10 * 60 * 1000;
+const IP_MAX_ATTEMPTS = 6;
+const ACCOUNT_WINDOW_MS = 15 * 60 * 1000;
+const ACCOUNT_MAX_FAILURES = 10;
+const ACCOUNT_LOCK_MS = 15 * 60 * 1000;
 const ACCOUNT_PATH = 'auth/account.json';
-const loginAttempts = new Map();
-let memoryAccount = null;
+const SECURITY_PATH = 'auth/security.json';
+const AUDIT_PATH = 'auth/audit.json';
+const memory = { account: null, security: null, audit: null };
+
+export const SESSION_COOKIE = 'eco_admin_session';
 
 function hasBlob(env) {
   return Boolean(String(env?.BLOB_READ_WRITE_TOKEN || '').trim());
 }
 
-async function getAccount(env) {
-  if (!hasBlob(env)) return memoryAccount;
+async function readJson(env, path, key) {
+  if (!hasBlob(env)) return memory[key];
   try {
-    const blob = await get(ACCOUNT_PATH, {
+    const blob = await get(path, {
       access: 'private',
       useCache: false,
       token: String(env.BLOB_READ_WRITE_TOKEN).trim(),
@@ -41,17 +47,42 @@ async function getAccount(env) {
   }
 }
 
-async function saveAccount(env, account) {
-  memoryAccount = account;
-  if (!hasBlob(env)) return account;
-  await put(ACCOUNT_PATH, JSON.stringify(account, null, 2), {
+async function writeJson(env, path, key, data) {
+  memory[key] = data;
+  if (!hasBlob(env)) return data;
+  await put(path, JSON.stringify(data, null, 2), {
     access: 'private',
     addRandomSuffix: false,
     allowOverwrite: true,
     contentType: 'application/json',
     token: String(env.BLOB_READ_WRITE_TOKEN).trim(),
   });
-  return account;
+  return data;
+}
+
+function getAccount(env) {
+  return readJson(env, ACCOUNT_PATH, 'account');
+}
+
+function saveAccount(env, account) {
+  return writeJson(env, ACCOUNT_PATH, 'account', account);
+}
+
+function getSecurity(env) {
+  return readJson(env, SECURITY_PATH, 'security');
+}
+
+function saveSecurity(env, security) {
+  return writeJson(env, SECURITY_PATH, 'security', security);
+}
+
+export async function appendAudit(env, entry) {
+  try {
+    const data = (await readJson(env, AUDIT_PATH, 'audit')) || {};
+    const events = Array.isArray(data.events) ? data.events : [];
+    events.push({ at: new Date().toISOString(), ...entry });
+    await writeJson(env, AUDIT_PATH, 'audit', { events: events.slice(-500) });
+  } catch {}
 }
 
 function bootstrapHash(env) {
@@ -133,14 +164,85 @@ export async function verifySession(env, token) {
   return { ...session, mustChangePassword: mustChangePassword(env, account) };
 }
 
-function rateLimit(ip) {
-  const now = Date.now();
-  let entry = loginAttempts.get(ip);
-  if (!entry || entry.resetAt <= now) {
-    entry = { count: 0, resetAt: now + LOGIN_WINDOW_MS };
-    loginAttempts.set(ip, entry);
+function hostOnly(host) {
+  return String(host || '').split(':')[0].toLowerCase();
+}
+
+export function isEcoHost(host) {
+  const h = hostOnly(host);
+  return h === 'ecotenebrios.com.br' || h.endsWith('.ecotenebrios.com.br');
+}
+
+function cookieAttrs(host) {
+  const h = hostOnly(host);
+  const secure = h === 'localhost' || h === '127.0.0.1' ? '' : '; Secure';
+  const domain = isEcoHost(h) ? '; Domain=.ecotenebrios.com.br' : '';
+  return `${secure}${domain}`;
+}
+
+export function buildSessionCookie(host, token, maxAgeSeconds) {
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}${cookieAttrs(host)}`;
+}
+
+export function clearSessionCookie(host) {
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${cookieAttrs(host)}`;
+}
+
+function emptySecurity() {
+  return { ips: {}, account: { failures: [], lockedUntil: null } };
+}
+
+function pruneSecurity(sec, now) {
+  sec.ips = sec.ips && typeof sec.ips === 'object' ? sec.ips : {};
+  for (const [ip, entry] of Object.entries(sec.ips)) {
+    if (!entry || Number(entry.resetAt) <= now) delete sec.ips[ip];
   }
-  return entry;
+  const keys = Object.keys(sec.ips);
+  if (keys.length > 150) {
+    keys.sort((a, b) => Number(sec.ips[a].resetAt) - Number(sec.ips[b].resetAt));
+    for (const k of keys.slice(0, keys.length - 150)) delete sec.ips[k];
+  }
+  if (!sec.account || typeof sec.account !== 'object') sec.account = { failures: [], lockedUntil: null };
+  const failures = Array.isArray(sec.account.failures) ? sec.account.failures : [];
+  sec.account.failures = failures.filter((t) => now - Number(t) < ACCOUNT_WINDOW_MS);
+  if (sec.account.lockedUntil && Date.parse(sec.account.lockedUntil) <= now) sec.account.lockedUntil = null;
+  return sec;
+}
+
+async function loginGuard(env, ip) {
+  const now = Date.now();
+  const sec = pruneSecurity((await getSecurity(env)) || emptySecurity(), now);
+  if (sec.account.lockedUntil && Date.parse(sec.account.lockedUntil) > now) {
+    return { allowed: false, sec };
+  }
+  let entry = sec.ips[ip];
+  if (!entry || Number(entry.resetAt) <= now) {
+    entry = { count: 0, resetAt: now + IP_WINDOW_MS };
+    sec.ips[ip] = entry;
+  }
+  if (entry.count >= IP_MAX_ATTEMPTS) return { allowed: false, sec };
+  return { allowed: true, sec, entry };
+}
+
+async function recordLoginFailure(env, ip, guard) {
+  const now = Date.now();
+  const sec = guard.sec;
+  const entry = guard.entry || { count: 0, resetAt: now + IP_WINDOW_MS };
+  entry.count += 1;
+  sec.ips[ip] = entry;
+  sec.account.failures.push(now);
+  if (sec.account.failures.length >= ACCOUNT_MAX_FAILURES) {
+    sec.account.lockedUntil = new Date(now + ACCOUNT_LOCK_MS).toISOString();
+  }
+  await saveSecurity(env, sec);
+}
+
+async function clearLoginFailures(env, ip, guard) {
+  const sec = guard.sec;
+  delete sec.ips[ip];
+  sec.account.failures = [];
+  sec.account.lockedUntil = null;
+  await saveSecurity(env, sec);
 }
 
 export async function adminLogin(env, password, ip = 'unknown') {
@@ -152,15 +254,18 @@ export async function adminLogin(env, password, ip = 'unknown') {
   }
   if (!password) return { status: 400, data: { error: 'Informe a senha.' } };
 
-  const entry = rateLimit(ip);
-  if (entry.count >= LOGIN_MAX_ATTEMPTS) {
+  const guard = await loginGuard(env, ip);
+  if (!guard.allowed) {
+    await appendAudit(env, { type: 'login_blocked', ip });
     return { status: 429, data: { error: 'Muitas tentativas de login. Aguarde alguns minutos.' } };
   }
   if (!verifyPassword(password, stored)) {
-    entry.count += 1;
+    await recordLoginFailure(env, ip, guard);
+    await appendAudit(env, { type: 'login_failed', ip });
     return { status: 401, data: { error: 'Senha incorreta.' } };
   }
-  loginAttempts.delete(ip);
+  await clearLoginFailures(env, ip, guard);
+  await appendAudit(env, { type: 'login_success', ip });
   const { token, payload } = createToken(env, { tv: Number(account?.tokenVersion || 0) });
   return {
     status: 200,
@@ -172,12 +277,24 @@ export async function adminLogin(env, password, ip = 'unknown') {
   };
 }
 
-export async function changeAdminPassword(env, currentPassword, newPassword) {
+export async function adminLogout(env, ip = 'unknown') {
+  const account = await getAccount(env);
+  if (account) {
+    account.tokenVersion = Number(account.tokenVersion || 0) + 1;
+    account.updatedAt = new Date().toISOString();
+    await saveAccount(env, account);
+  }
+  await appendAudit(env, { type: 'logout', ip });
+  return { status: 200, data: { ok: true } };
+}
+
+export async function changeAdminPassword(env, currentPassword, newPassword, ip = 'unknown') {
   const account = await getAccount(env);
   const stored = account?.passwordHash || bootstrapHash(env);
   if (!stored) return { status: 503, data: { error: 'Área administrativa não configurada.' } };
   if (!verifyPassword(currentPassword, stored)) {
-    return { status: 401, data: { error: 'Senha atual incorreta.' } };
+    await appendAudit(env, { type: 'password_change_failed', ip });
+    return { status: 400, data: { error: 'Senha atual incorreta.' } };
   }
   const next = String(newPassword || '');
   if (next.length < 12) return { status: 400, data: { error: 'A nova senha precisa ter pelo menos 12 caracteres.' } };
@@ -195,6 +312,8 @@ export async function changeAdminPassword(env, currentPassword, newPassword) {
     updatedAt: now,
   };
   await saveAccount(env, updated);
+  await saveSecurity(env, emptySecurity());
+  await appendAudit(env, { type: 'password_changed', ip });
   const { token, payload } = createToken(env, { tv: tokenVersion });
   return {
     status: 200,
@@ -431,17 +550,24 @@ export function ordersToCsv(orders) {
 }
 
 // Despacha as ações protegidas da área admin (requer token válido).
-export async function handleAdminAction(env, action, method, params = {}, body = {}) {
+export async function handleAdminAction(env, action, method, params = {}, body = {}, meta = {}) {
   const get = (k) => params[k] ?? body[k];
+  const ip = meta.ip || 'unknown';
 
   if (action === 'session') {
     const account = await getAccount(env);
-    return { status: 200, data: { authenticated: true, mustChangePassword: mustChangePassword(env, account) } };
+    return { status: 200, data: { authenticated: true, mustChangePassword: mustChangePassword(env, account), expiresAt: meta.expiresAt || null } };
   }
 
   if (action === 'change-password') {
     if (method !== 'POST') return { status: 405, data: { error: 'Use POST.' } };
-    const result = await changeAdminPassword(env, get('currentPassword'), get('newPassword'));
+    const result = await changeAdminPassword(env, get('currentPassword'), get('newPassword'), ip);
+    return { status: result.status, data: result.data };
+  }
+
+  if (action === 'logout') {
+    if (method !== 'POST') return { status: 405, data: { error: 'Use POST.' } };
+    const result = await adminLogout(env, ip);
     return { status: result.status, data: result.data };
   }
 

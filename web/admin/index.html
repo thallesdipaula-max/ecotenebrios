@@ -304,10 +304,13 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    const API_BASE = 'https://ecotenebrios-frete.vercel.app';
+    const FALLBACK_API_BASE = 'https://ecotenebrios-frete.vercel.app';
+    const CUSTOM_API_BASE = 'https://api.ecotenebrios.com.br';
     const SESSION_KEY = 'eco_admin_session_v1';
 
     const state = {
+      apiBase: FALLBACK_API_BASE,
+      cookieMode: false,
       token: null,
       expiresAt: null,
       mustChangePassword: false,
@@ -374,10 +377,38 @@
       toast._t = setTimeout(() => el.classList.add('hidden'), 3200);
     }
 
+    async function probeApiBase(base, timeoutMs = 2500) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await fetch(`${base}/api/admin?action=ping`, { signal: ctrl.signal, mode: 'cors', cache: 'no-store' });
+        if (!res.ok) return false;
+        const data = await res.json();
+        return Boolean(data && data.ok);
+      } catch {
+        return false;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function resolveApiBase() {
+      if (await probeApiBase(CUSTOM_API_BASE)) {
+        state.apiBase = CUSTOM_API_BASE;
+        state.cookieMode = true;
+        return;
+      }
+      state.apiBase = FALLBACK_API_BASE;
+      state.cookieMode = false;
+    }
+
     function saveSession(token, expiresAt) {
-      state.token = token;
-      state.expiresAt = expiresAt;
-      try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token, expiresAt })); } catch {}
+      state.token = token || null;
+      state.expiresAt = expiresAt || null;
+      try {
+        if (token) sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token, expiresAt }));
+        else sessionStorage.removeItem(SESSION_KEY);
+      } catch {}
     }
 
     function clearSession() {
@@ -401,18 +432,23 @@
     }
 
     async function api(action, { method = 'GET', body = null, params = null, raw = false } = {}) {
-      const url = new URL(`${API_BASE}/api/admin`);
+      const url = new URL(`${state.apiBase}/api/admin`);
       url.searchParams.set('action', action);
       if (params) {
         Object.entries(params).forEach(([k, v]) => { if (v !== '' && v != null) url.searchParams.set(k, v); });
       }
       const headers = {};
-      if (state.token) headers.Authorization = `Bearer ${state.token}`;
+      if (!state.cookieMode && state.token) headers.Authorization = `Bearer ${state.token}`;
       if (body) headers['Content-Type'] = 'application/json';
 
       let res;
       try {
-        res = await fetch(url.toString(), { method, headers, body: body ? JSON.stringify(body) : undefined });
+        res = await fetch(url.toString(), {
+          method,
+          headers,
+          credentials: state.cookieMode ? 'include' : 'omit',
+          body: body ? JSON.stringify(body) : undefined,
+        });
       } catch {
         throw new Error('Não foi possível conectar ao servidor.');
       }
@@ -762,15 +798,16 @@
       const btn = $('loginButton');
       btn.disabled = true;
       try {
-        const res = await fetch(`${API_BASE}/api/admin?action=login`, {
+        const res = await fetch(`${state.apiBase}/api/admin?action=login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: state.cookieMode ? 'include' : 'omit',
           body: JSON.stringify({ password }),
         });
         let data = {};
         try { data = await res.json(); } catch {}
         if (!res.ok) throw new Error(data.error || 'Não foi possível entrar.');
-        saveSession(data.token, data.expiresAt);
+        saveSession(data.token || null, data.expiresAt);
         if (data.mustChangePassword) {
           showChangePassword();
         } else {
@@ -803,7 +840,7 @@
           method: 'POST',
           body: { currentPassword, newPassword },
         });
-        saveSession(data.token, data.expiresAt);
+        saveSession(data.token || null, data.expiresAt);
         $('currentPassword').value = '';
         $('newPassword').value = '';
         $('confirmPassword').value = '';
@@ -814,7 +851,9 @@
       } finally { btn.disabled = false; }
     });
 
-    $('logoutButton').addEventListener('click', () => {
+    $('logoutButton').addEventListener('click', async () => {
+      try { await api('logout', { method: 'POST' }); }
+      catch {}
       clearSession();
       showLogin();
     });
@@ -854,7 +893,8 @@
     });
 
     (async function init() {
-      if (restoreSession()) {
+      await resolveApiBase();
+      if (state.cookieMode || restoreSession()) {
         try {
           const data = await api('session');
           if (data.mustChangePassword) return showChangePassword();
