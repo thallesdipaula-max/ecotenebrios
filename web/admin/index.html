@@ -184,6 +184,40 @@
     }
     .toast.error { background: var(--danger-border); }
 
+    /* Segurança */
+    .qr-box {
+      background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+      display: inline-flex; align-items: center; justify-content: center; margin: 8px 0;
+    }
+    .qr-box svg { display: block; width: 200px; height: 200px; }
+    .secret-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .82rem;
+      background: #faf7f0; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+      word-break: break-all; display: block; margin: 6px 0;
+    }
+    .sec-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 10px; }
+    .sec-form .field { flex: 1 1 170px; }
+    .sec-form .field.small { flex: 0 1 130px; }
+    .sec-hint { color: var(--muted); font-size: .82rem; margin: 6px 0 0; }
+    .recovery-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 10px 0;
+    }
+    .recovery-grid code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .86rem;
+      background: #faf7f0; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+      text-align: center; letter-spacing: .04em; user-select: all;
+    }
+    .session-item {
+      border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; margin-bottom: 8px;
+      font-size: .84rem; background: #fdfcf9;
+    }
+    .session-item.current { border-color: var(--safe-border); background: var(--safe-bg); }
+    .session-item .sub { word-break: break-word; }
+    .audit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
+    .audit-list li { display: flex; justify-content: space-between; gap: 10px; font-size: .82rem; border-bottom: 1px dashed var(--border); padding-bottom: 6px; }
+    .audit-list li:last-child { border-bottom: none; }
+    .audit-list .when { color: var(--muted); white-space: nowrap; }
+
     @media (max-width: 640px) {
       .topbar { padding: 12px 14px; }
       .topbar .brand span { display: none; }
@@ -205,6 +239,18 @@
     </form>
   </div>
 
+  <!-- Verificação em duas etapas -->
+  <div id="mfaView" class="login-wrap hidden">
+    <form id="mfaForm" class="login-card" autocomplete="off">
+      <h1>Verificação em duas etapas</h1>
+      <p>Digite o código de 6 dígitos do autenticador ou um código de recuperação.</p>
+      <div id="mfaError" class="login-error hidden"></div>
+      <input id="mfaCode" type="text" inputmode="text" autocomplete="one-time-code" placeholder="000000 ou XXXXX-XXXXX" required>
+      <button id="mfaButton" type="submit" class="btn block">Verificar</button>
+      <button id="mfaBack" type="button" class="btn ghost block" style="margin-top:8px">Voltar</button>
+    </form>
+  </div>
+
   <!-- Troca obrigatória de senha -->
   <div id="changeView" class="login-wrap hidden">
     <form id="changeForm" class="login-card" autocomplete="off">
@@ -223,6 +269,7 @@
     <header class="topbar">
       <div class="brand">Ecotenébrios <span>· Painel de Pedidos</span></div>
       <div class="actions">
+        <button id="securityButton" class="btn ghost small">Segurança</button>
         <button id="refreshTop" class="btn ghost small">Atualizar</button>
         <button id="logoutButton" class="btn ghost small">Sair</button>
       </div>
@@ -301,6 +348,23 @@
     </aside>
   </div>
 
+  <!-- Segurança -->
+  <div id="securityOverlay" class="overlay hidden">
+    <aside class="drawer" role="dialog" aria-modal="true" aria-label="Segurança">
+      <div class="drawer-head">
+        <div>
+          <h2>Segurança</h2>
+          <div id="securitySub" class="sub"></div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button id="securityRefresh" class="btn ghost small">Atualizar</button>
+          <button id="securityClose" class="btn ghost small">Fechar</button>
+        </div>
+      </div>
+      <div id="securityBody"></div>
+    </aside>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <script>
@@ -314,6 +378,10 @@
       token: null,
       expiresAt: null,
       mustChangePassword: false,
+      challengeToken: null,
+      security: null,
+      pendingTotp: null,
+      recoveryCodes: null,
       orders: [],
       summary: null,
       currentOrder: null,
@@ -471,6 +539,8 @@
     function showLogin(message = '') {
       $('appView').classList.add('hidden');
       $('changeView').classList.add('hidden');
+      $('mfaView').classList.add('hidden');
+      $('securityOverlay').classList.add('hidden');
       $('drawerOverlay').classList.add('hidden');
       $('loginView').classList.remove('hidden');
       const err = $('loginError');
@@ -480,9 +550,23 @@
       $('loginPassword').focus();
     }
 
+    function showMfa(message = '') {
+      $('loginView').classList.add('hidden');
+      $('changeView').classList.add('hidden');
+      $('appView').classList.add('hidden');
+      $('mfaView').classList.remove('hidden');
+      const err = $('mfaError');
+      if (message) { err.textContent = message; err.classList.remove('hidden'); }
+      else { err.classList.add('hidden'); }
+      $('mfaCode').value = '';
+      $('mfaCode').focus();
+    }
+
     function showChangePassword(message = '') {
       $('loginView').classList.add('hidden');
       $('appView').classList.add('hidden');
+      $('mfaView').classList.add('hidden');
+      $('securityOverlay').classList.add('hidden');
       $('drawerOverlay').classList.add('hidden');
       $('changeView').classList.remove('hidden');
       const err = $('changeError');
@@ -493,9 +577,20 @@
 
     async function showApp() {
       $('loginView').classList.add('hidden');
+      $('mfaView').classList.add('hidden');
       $('changeView').classList.add('hidden');
       $('appView').classList.remove('hidden');
       await loadAll();
+    }
+
+    async function finishLogin(data) {
+      state.challengeToken = null;
+      saveSession(data.token || null, data.expiresAt);
+      if (data.mustChangePassword) {
+        showChangePassword();
+      } else {
+        await showApp();
+      }
     }
 
     async function loadAll() {
@@ -791,6 +886,308 @@
       finally { btn.disabled = false; }
     }
 
+    /* Segurança */
+    const AUDIT_LABELS = {
+      login_success: 'Login realizado',
+      login_failed: 'Senha incorreta',
+      login_blocked: 'Login bloqueado',
+      logout: 'Logout',
+      mfa_challenge: '2FA solicitado',
+      mfa_failed: 'Código 2FA incorreto',
+      mfa_blocked: '2FA bloqueado',
+      login_recovery: 'Login com código de recuperação',
+      password_changed: 'Senha alterada',
+      password_change_failed: 'Falha ao alterar senha',
+      totp_setup_started: 'Configuração de 2FA iniciada',
+      totp_enabled: '2FA ativado',
+      totp_disabled: '2FA desativado',
+      recovery_regenerated: 'Códigos de recuperação renovados',
+      sessions_revoked: 'Outras sessões encerradas',
+      revoke_failed: 'Falha ao encerrar sessões',
+      admin_emitir: 'Emitir etiqueta',
+      admin_note: 'Anotação interna',
+      admin_export: 'Exportar CSV',
+      admin_sync: 'Sincronizar rastreios',
+      admin_reprocess: 'Reprocessar pagamento',
+    };
+
+    function auditLabel(type) {
+      return AUDIT_LABELS[type] || type;
+    }
+
+    async function copyText(text, okMessage) {
+      try {
+        await navigator.clipboard.writeText(text);
+        toast(okMessage);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); toast(okMessage); }
+        catch { toast('Não foi possível copiar.', true); }
+        ta.remove();
+      }
+    }
+
+    function closeSecurity(force = false) {
+      if (!force && state.recoveryCodes && state.recoveryCodes.length) {
+        const ok = window.confirm('Os códigos de recuperação não serão exibidos novamente. Tem certeza de que já os salvou?');
+        if (!ok) return;
+      }
+      state.recoveryCodes = null;
+      state.pendingTotp = null;
+      $('securityOverlay').classList.add('hidden');
+    }
+
+    async function openSecurity() {
+      state.pendingTotp = null;
+      state.recoveryCodes = null;
+      $('securityOverlay').classList.remove('hidden');
+      $('securityBody').innerHTML = '<div class="empty">Carregando...</div>';
+      try { await loadSecurity(); }
+      catch (e) { $('securityBody').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; }
+    }
+
+    async function loadSecurity() {
+      state.security = await api('security');
+      renderSecurity();
+    }
+
+    function renderSecurity() {
+      const s = state.security || {};
+      const pending = state.pendingTotp;
+      const codes = state.recoveryCodes;
+      $('securitySub').textContent = `2FA ${s.totpEnabled ? 'ativado' : 'desativado'} · ${s.recoveryCodesRemaining || 0} código(s) de recuperação`;
+
+      let twoFaHtml = '';
+      if (codes && codes.length) {
+        twoFaHtml = `
+          <div class="drawer-section" style="border-color:var(--safe-border)">
+            <h3>Códigos de recuperação</h3>
+            <p class="sec-hint">Guarde estes códigos no Bitwarden (ou local seguro). Cada um funciona uma única vez e não será exibido novamente.</p>
+            <div class="recovery-grid">${codes.map((c) => `<code>${escapeHtml(c)}</code>`).join('')}</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              <button class="btn small" id="secCodesCopy">Copiar códigos</button>
+              <button class="btn ghost small" id="secCodesDownload">Baixar .txt</button>
+              <button class="btn ghost small" id="secCodesDone">Já guardei</button>
+            </div>
+          </div>`;
+      } else if (pending) {
+        twoFaHtml = `
+          <div class="drawer-section">
+            <h3>Ativar 2FA — passo 2 de 2</h3>
+            <p class="sec-hint">Escaneie o QR code no Google Authenticator, Authy ou Bitwarden Authenticator. Se preferir, use a chave manual.</p>
+            <div class="qr-box">${pending.qrSvg || ''}</div>
+            <div><strong>Chave manual</strong><span class="secret-code">${escapeHtml(pending.secret)}</span>
+              <button class="btn ghost small" id="secTotpCopySecret">Copiar chave</button>
+            </div>
+            <div class="sec-form">
+              <div class="field small"><label for="secTotpCode">Código de 6 dígitos</label><input id="secTotpCode" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code"></div>
+              <button class="btn" id="secTotpEnable">Confirmar ativação</button>
+              <button class="btn ghost" id="secTotpCancel">Cancelar</button>
+            </div>
+          </div>`;
+      } else if (s.totpEnabled) {
+        twoFaHtml = `
+          <div class="drawer-section">
+            <h3>Autenticação em duas etapas (2FA)</h3>
+            <span class="badge safe">Ativado</span>
+            <span class="sub">${escapeHtml(s.recoveryCodesRemaining || 0)} código(s) de recuperação restantes</span>
+            <p class="sec-hint">Gerar novos códigos invalida os códigos antigos.</p>
+            <div class="sec-form">
+              <div class="field"><label for="secRegenPassword">Senha atual</label><input type="password" id="secRegenPassword" autocomplete="current-password"></div>
+              <div class="field small"><label for="secRegenCode">Código do autenticador</label><input id="secRegenCode" inputmode="numeric" maxlength="6" placeholder="000000"></div>
+              <button class="btn ghost" id="secRegen">Gerar novos códigos</button>
+            </div>
+            <div class="sec-form">
+              <div class="field"><label for="secDisablePassword">Senha atual</label><input type="password" id="secDisablePassword" autocomplete="current-password"></div>
+              <div class="field small"><label for="secDisableCode">Código 2FA ou recuperação</label><input id="secDisableCode" placeholder="000000 ou XXXXX-XXXXX"></div>
+              <button class="btn ghost" id="secDisable">Desativar 2FA</button>
+            </div>
+          </div>`;
+      } else {
+        twoFaHtml = `
+          <div class="drawer-section">
+            <h3>Autenticação em duas etapas (2FA)</h3>
+            <span class="badge neutral">Desativado</span>
+            <p class="sec-hint">Proteja o painel com um código de autenticador (Google Authenticator, Authy ou Bitwarden Authenticator).</p>
+            ${s.mustChangePassword
+              ? '<p class="sec-hint">Defina sua senha definitiva antes de ativar o 2FA.</p>'
+              : `<div class="sec-form">
+                  <div class="field"><label for="secSetupPassword">Senha atual</label><input type="password" id="secSetupPassword" autocomplete="current-password"></div>
+                  <button class="btn" id="secSetupStart">Gerar QR e ativar</button>
+                </div>`}
+          </div>`;
+      }
+
+      const sessionsHtml = (s.sessions || []).map((se) => `
+        <div class="session-item ${se.current ? 'current' : ''}">
+          <div><strong>${se.current ? 'Este dispositivo' : 'Outro dispositivo'}</strong></div>
+          <div class="sub">${escapeHtml(se.userAgent || 'Dispositivo desconhecido')}</div>
+          <div class="sub">Início: ${escapeHtml(formatDateTime(se.createdAt))} · Expira: ${escapeHtml(formatDateTime(se.expiresAt))}${se.ip ? ' · IP ' + escapeHtml(se.ip) : ''}</div>
+        </div>`).join('') || '<p class="sec-hint">Nenhuma sessão ativa registrada.</p>';
+
+      const auditHtml = (s.audit || []).map((ev) => `
+        <li>
+          <span>${escapeHtml(auditLabel(ev.type))}${ev.ok === false ? ' (falhou)' : ''}${ev.id ? ' · ' + escapeHtml(ev.id) : ''}${ev.ip ? ' · ' + escapeHtml(ev.ip) : ''}</span>
+          <span class="when">${escapeHtml(formatDateTime(ev.at))}</span>
+        </li>`).join('') || '<li><span>Nenhum evento registrado.</span></li>';
+
+      $('securityBody').innerHTML = `
+        ${twoFaHtml}
+
+        <div class="drawer-section">
+          <h3>Trocar senha</h3>
+          <div class="sec-form">
+            <div class="field"><label for="secCurPass">Senha atual</label><input type="password" id="secCurPass" autocomplete="current-password"></div>
+            <div class="field"><label for="secNewPass">Nova senha (mín. 12)</label><input type="password" id="secNewPass" autocomplete="new-password"></div>
+            <div class="field"><label for="secNewPass2">Repita a nova senha</label><input type="password" id="secNewPass2" autocomplete="new-password"></div>
+          </div>
+          <div style="margin-top:10px"><button class="btn" id="secChangeBtn">Salvar nova senha</button></div>
+        </div>
+
+        <div class="drawer-section">
+          <h3>Sessões ativas</h3>
+          ${sessionsHtml}
+          <div class="sec-form">
+            <div class="field"><label for="secRevokePassword">Senha atual</label><input type="password" id="secRevokePassword" autocomplete="current-password"></div>
+            <button class="btn ghost" id="secRevoke">Encerrar outras sessões</button>
+          </div>
+          <p class="sec-hint">Encerra o acesso em celulares/computadores diferentes deste, mantendo este conectado.</p>
+        </div>
+
+        <div class="drawer-section">
+          <h3>Histórico de acessos e ações</h3>
+          <ul class="audit-list">${auditHtml}</ul>
+        </div>
+      `;
+
+      const on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', fn); };
+      const val = (id) => ($(id)?.value || '');
+
+      on('secSetupStart', async () => {
+        const password = val('secSetupPassword');
+        if (!password) return toast('Informe sua senha atual.', true);
+        const btn = $('secSetupStart');
+        btn.disabled = true;
+        try {
+          const data = await api('totp-setup', { method: 'POST', body: { password } });
+          state.pendingTotp = data;
+          renderSecurity();
+        } catch (e) { toast(e.message, true); if (btn) btn.disabled = false; }
+      });
+
+      on('secTotpCopySecret', () => copyText(pending?.secret || '', 'Chave copiada.'));
+      on('secTotpCancel', () => { state.pendingTotp = null; renderSecurity(); });
+
+      on('secTotpEnable', async () => {
+        const code = val('secTotpCode').replace(/\D/g, '');
+        if (code.length !== 6) return toast('Digite o código de 6 dígitos.', true);
+        const btn = $('secTotpEnable');
+        btn.disabled = true;
+        try {
+          const data = await api('totp-enable', { method: 'POST', body: { code } });
+          state.pendingTotp = null;
+          state.recoveryCodes = data.recoveryCodes || [];
+          await loadSecurity();
+          toast('2FA ativado. Salve os códigos de recuperação.');
+        } catch (e) { toast(e.message, true); const b = $('secTotpEnable'); if (b) b.disabled = false; }
+      });
+
+      on('secCodesCopy', () => copyText((codes || []).join('\n'), 'Códigos copiados.'));
+      on('secCodesDownload', () => {
+        const lines = [
+          'Ecotenébrios — Códigos de recuperação do painel',
+          'Guarde em local seguro (Bitwarden). Cada código só pode ser usado uma vez.',
+          '',
+          ...(codes || []),
+          '',
+          `Gerado em ${new Date().toLocaleString('pt-BR')}`,
+        ];
+        const blob = new Blob([lines.join('\r\n')], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'ecotenebrios-codigos-recuperacao.txt';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        toast('Arquivo gerado.');
+      });
+      on('secCodesDone', () => { state.recoveryCodes = null; renderSecurity(); });
+
+      on('secRegen', async () => {
+        const password = val('secRegenPassword');
+        const code = val('secRegenCode').replace(/\D/g, '');
+        if (!password || code.length !== 6) return toast('Informe a senha atual e o código do autenticador.', true);
+        const btn = $('secRegen');
+        btn.disabled = true;
+        try {
+          const data = await api('recovery-regenerate', { method: 'POST', body: { password, code } });
+          state.recoveryCodes = data.recoveryCodes || [];
+          await loadSecurity();
+          toast('Novos códigos gerados. Salve-os agora.');
+        } catch (e) { toast(e.message, true); const b = $('secRegen'); if (b) b.disabled = false; }
+      });
+
+      on('secDisable', async () => {
+        const password = val('secDisablePassword');
+        const code = val('secDisableCode').trim();
+        if (!password || !code) return toast('Informe a senha atual e o código.', true);
+        if (!window.confirm('Desativar a autenticação em duas etapas?')) return;
+        const btn = $('secDisable');
+        btn.disabled = true;
+        try {
+          await api('totp-disable', { method: 'POST', body: { password, code } });
+          toast('2FA desativado.');
+          await loadSecurity();
+        } catch (e) { toast(e.message, true); const b = $('secDisable'); if (b) b.disabled = false; }
+      });
+
+      on('secChangeBtn', async () => {
+        const currentPassword = val('secCurPass');
+        const newPassword = val('secNewPass');
+        const confirmPassword = val('secNewPass2');
+        if (newPassword.length < 12) return toast('A nova senha precisa ter pelo menos 12 caracteres.', true);
+        if (newPassword !== confirmPassword) return toast('As senhas não conferem.', true);
+        if (newPassword === currentPassword) return toast('A nova senha precisa ser diferente da atual.', true);
+        const btn = $('secChangeBtn');
+        btn.disabled = true;
+        try {
+          const data = await api('change-password', { method: 'POST', body: { currentPassword, newPassword } });
+          saveSession(data.token || null, data.expiresAt);
+          toast('Senha alterada. Outras sessões foram encerradas.');
+          await loadSecurity();
+        } catch (e) { toast(e.message, true); const b = $('secChangeBtn'); if (b) b.disabled = false; }
+      });
+
+      on('secRevoke', async () => {
+        const password = val('secRevokePassword');
+        if (!password) return toast('Informe sua senha atual.', true);
+        const btn = $('secRevoke');
+        btn.disabled = true;
+        try {
+          await api('revoke-sessions', { method: 'POST', body: { password } });
+          toast('Outras sessões encerradas.');
+          await loadSecurity();
+        } catch (e) { toast(e.message, true); const b = $('secRevoke'); if (b) b.disabled = false; }
+      });
+    }
+
+    $('securityButton').addEventListener('click', openSecurity);
+    $('securityClose').addEventListener('click', () => closeSecurity());
+    $('securityRefresh').addEventListener('click', async () => {
+      try { await loadSecurity(); toast('Segurança atualizada.'); }
+      catch (e) { toast(e.message, true); }
+    });
+    $('securityOverlay').addEventListener('click', (ev) => {
+      if (ev.target === $('securityOverlay')) closeSecurity();
+    });
+
     /* Eventos */
     $('loginForm').addEventListener('submit', async (ev) => {
       ev.preventDefault();
@@ -807,17 +1204,48 @@
         let data = {};
         try { data = await res.json(); } catch {}
         if (!res.ok) throw new Error(data.error || 'Não foi possível entrar.');
-        saveSession(data.token || null, data.expiresAt);
-        if (data.mustChangePassword) {
-          showChangePassword();
+        if (data.mfaRequired) {
+          state.challengeToken = data.challengeToken;
+          showMfa();
         } else {
-          await showApp();
+          await finishLogin(data);
         }
       } catch (e) {
         const err = $('loginError');
         err.textContent = e.message;
         err.classList.remove('hidden');
       } finally { btn.disabled = false; }
+    });
+
+    $('mfaForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const code = $('mfaCode').value.trim();
+      if (!code) return;
+      const btn = $('mfaButton');
+      btn.disabled = true;
+      $('mfaError').classList.add('hidden');
+      try {
+        const res = await fetch(`${state.apiBase}/api/admin?action=login-totp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: state.cookieMode ? 'include' : 'omit',
+          body: JSON.stringify({ challengeToken: state.challengeToken, code }),
+        });
+        let data = {};
+        try { data = await res.json(); } catch {}
+        if (!res.ok) throw new Error(data.error || 'Código inválido.');
+        await finishLogin(data);
+      } catch (e) {
+        const err = $('mfaError');
+        err.textContent = e.message;
+        err.classList.remove('hidden');
+        $('mfaCode').focus();
+      } finally { btn.disabled = false; }
+    });
+
+    $('mfaBack').addEventListener('click', () => {
+      state.challengeToken = null;
+      showLogin();
     });
 
     $('changeForm').addEventListener('submit', async (ev) => {
@@ -854,6 +1282,10 @@
     $('logoutButton').addEventListener('click', async () => {
       try { await api('logout', { method: 'POST' }); }
       catch {}
+      state.recoveryCodes = null;
+      state.pendingTotp = null;
+      state.security = null;
+      state.challengeToken = null;
       clearSession();
       showLogin();
     });
@@ -889,7 +1321,9 @@
       if (ev.target === $('drawerOverlay')) $('drawerOverlay').classList.add('hidden');
     });
     document.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape') $('drawerOverlay').classList.add('hidden');
+      if (ev.key !== 'Escape') return;
+      if (!$('securityOverlay').classList.contains('hidden')) return closeSecurity();
+      $('drawerOverlay').classList.add('hidden');
     });
 
     (async function init() {

@@ -1,6 +1,7 @@
 import { corsHeaders, ALLOWED_ORIGINS } from '../frete-core.mjs';
 import {
   adminLogin,
+  loginWithTotp,
   verifySession,
   handleAdminAction,
   appendAudit,
@@ -60,6 +61,16 @@ function maxAgeFrom(expiresAt) {
   return Math.max(0, Math.floor((exp - Date.now()) / 1000));
 }
 
+function sendAuthResult(res, host, ecoHost, result) {
+  if (result.status === 200 && result.data?.token) {
+    res.setHeader('Set-Cookie', buildSessionCookie(host, result.data.token, maxAgeFrom(result.data.expiresAt)));
+    const data = { ...result.data };
+    if (ecoHost) delete data.token;
+    return res.status(200).json(data);
+  }
+  return res.status(result.status).json(result.data);
+}
+
 export default async function handler(req, res) {
   const origin = req.headers.origin || '';
   const headers = corsHeaders(origin);
@@ -88,16 +99,13 @@ export default async function handler(req, res) {
       return res.status(403).json({ error: 'Origem não permitida.' });
     }
 
-    if (action === 'login') {
+    if (action === 'login' || action === 'login-totp') {
       if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
-      const result = await adminLogin(process.env, body.password ?? query.password, ip);
-      if (result.status === 200 && result.data?.token) {
-        res.setHeader('Set-Cookie', buildSessionCookie(host, result.data.token, maxAgeFrom(result.data.expiresAt)));
-        const data = { ...result.data };
-        if (ecoHost) delete data.token;
-        return res.status(200).json(data);
-      }
-      return res.status(result.status).json(result.data);
+      const userAgent = String(req.headers['user-agent'] || '');
+      const result = action === 'login'
+        ? await adminLogin(process.env, body.password ?? query.password, ip, userAgent)
+        : await loginWithTotp(process.env, body.challengeToken ?? query.challengeToken, body.code ?? query.code, ip, userAgent);
+      return sendAuthResult(res, host, ecoHost, result);
     }
 
     const token = readToken(req);
@@ -107,13 +115,11 @@ export default async function handler(req, res) {
     const result = await handleAdminAction(process.env, action, req.method, query, body, {
       ip,
       expiresAt: session.expiresAt,
+      sid: session.payload.sid || '',
     });
 
-    if (action === 'change-password' && result.status === 200 && result.data?.token) {
-      res.setHeader('Set-Cookie', buildSessionCookie(host, result.data.token, maxAgeFrom(result.data.expiresAt)));
-      const data = { ...result.data };
-      if (ecoHost) delete data.token;
-      return res.status(200).json(data);
+    if (action === 'change-password') {
+      return sendAuthResult(res, host, ecoHost, result);
     }
 
     if (action === 'logout') {

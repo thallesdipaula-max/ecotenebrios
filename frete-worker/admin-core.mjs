@@ -1,5 +1,6 @@
 // Autenticação e operações da área administrativa (/admin).
 import crypto from 'node:crypto';
+import QRCode from 'qrcode';
 import { put, get } from '@vercel/blob';
 import {
   listOrders,
@@ -14,6 +15,13 @@ import {
 } from './pedidos-core.mjs';
 
 const TOKEN_TTL_SECONDS = 8 * 60 * 60;
+const MFA_TOKEN_TTL_SECONDS = 5 * 60;
+const TOTP_PERIOD_SECONDS = 30;
+const TOTP_DIGITS = 6;
+const TOTP_PENDING_TTL_MS = 10 * 60 * 1000;
+const RECOVERY_CODE_COUNT = 10;
+const B32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const IP_WINDOW_MS = 10 * 60 * 1000;
 const IP_MAX_ATTEMPTS = 6;
 const ACCOUNT_WINDOW_MS = 15 * 60 * 1000;
@@ -125,17 +133,27 @@ function b64urlDecode(str) {
   return Buffer.from(pad + '='.repeat((4 - pad.length % 4) % 4), 'base64');
 }
 
-export function createToken(env, { ttlSeconds = TOKEN_TTL_SECONDS, tv = 0 } = {}) {
+function signPayload(env, payload) {
   const secret = String(env?.ADMIN_JWT_SECRET || '').trim();
   if (!secret) throw new Error('ADMIN_JWT_SECRET não configurado.');
-  const now = Math.floor(Date.now() / 1000);
-  const payload = { sub: 'admin', iat: now, exp: now + ttlSeconds, tv: Number(tv) || 0 };
   const body = b64url(JSON.stringify(payload));
   const sig = b64url(crypto.createHmac('sha256', secret).update(body).digest());
   return { token: `${body}.${sig}`, payload };
 }
 
-export function verifyToken(env, token) {
+export function createToken(env, { ttlSeconds = TOKEN_TTL_SECONDS, tv = 0, sid = '' } = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  const payload = { sub: 'admin', iat: now, exp: now + ttlSeconds, tv: Number(tv) || 0 };
+  if (sid) payload.sid = String(sid);
+  return signPayload(env, payload);
+}
+
+function createMfaToken(env, { tv = 0 } = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  return signPayload(env, { sub: 'mfa', iat: now, exp: now + MFA_TOKEN_TTL_SECONDS, tv: Number(tv) || 0 });
+}
+
+function verifySigned(env, token, expectedSub) {
   const secret = String(env?.ADMIN_JWT_SECRET || '').trim();
   if (!secret || !token) return null;
   try {
@@ -147,11 +165,19 @@ export function verifyToken(env, token) {
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
     const payload = JSON.parse(b64urlDecode(body).toString('utf8'));
     const now = Math.floor(Date.now() / 1000);
-    if (!payload || payload.sub !== 'admin' || !payload.exp || payload.exp <= now) return null;
+    if (!payload || payload.sub !== expectedSub || !payload.exp || payload.exp <= now) return null;
     return { payload, expiresAt: new Date(payload.exp * 1000).toISOString() };
   } catch {
     return null;
   }
+}
+
+export function verifyToken(env, token) {
+  return verifySigned(env, token, 'admin');
+}
+
+export function verifyMfaToken(env, token) {
+  return verifySigned(env, token, 'mfa');
 }
 
 export async function verifySession(env, token) {
@@ -161,7 +187,140 @@ export async function verifySession(env, token) {
   const currentTv = Number(account?.tokenVersion || 0);
   const tokenTv = Number(session.payload.tv || 0);
   if (tokenTv !== currentTv) return null;
+  if (account && Array.isArray(account.sessions)) {
+    const sid = String(session.payload.sid || '');
+    const found = account.sessions.find((s) => s && s.sid === sid && Date.parse(s.expiresAt) > Date.now());
+    if (!found) return null;
+  }
   return { ...session, mustChangePassword: mustChangePassword(env, account) };
+}
+
+function base32Encode(buffer) {
+  let bits = 0;
+  let value = 0;
+  let out = '';
+  for (const byte of buffer) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      out += B32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += B32_ALPHABET[(value << (5 - bits)) & 31];
+  return out;
+}
+
+function base32Decode(str) {
+  const clean = String(str || '').toUpperCase().replace(/=+$/g, '').replace(/[^A-Z2-7]/g, '');
+  let bits = 0;
+  let value = 0;
+  const out = [];
+  for (const ch of clean) {
+    const idx = B32_ALPHABET.indexOf(ch);
+    if (idx < 0) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
+
+function generateTotpSecret() {
+  return base32Encode(crypto.randomBytes(20));
+}
+
+function totpAt(secretB32, counter) {
+  const key = base32Decode(secretB32);
+  const buf = Buffer.alloc(8);
+  const high = Math.floor(counter / 0x100000000);
+  const low = counter >>> 0;
+  buf.writeUInt32BE(high >>> 0, 0);
+  buf.writeUInt32BE(low, 4);
+  const digest = crypto.createHmac('sha1', key).update(buf).digest();
+  const offset = digest[digest.length - 1] & 0x0f;
+  const code = ((digest[offset] & 0x7f) << 24)
+    | ((digest[offset + 1] & 0xff) << 16)
+    | ((digest[offset + 2] & 0xff) << 8)
+    | (digest[offset + 3] & 0xff);
+  return String(code % 10 ** TOTP_DIGITS).padStart(TOTP_DIGITS, '0');
+}
+
+export function verifyTotpCode(secretB32, code, window = 1) {
+  const clean = String(code || '').replace(/\D/g, '');
+  if (clean.length !== TOTP_DIGITS || !secretB32) return false;
+  const counter = Math.floor(Date.now() / 1000 / TOTP_PERIOD_SECONDS);
+  for (let offset = -window; offset <= window; offset += 1) {
+    const expected = totpAt(secretB32, counter + offset);
+    const a = Buffer.from(expected);
+    const b = Buffer.from(clean);
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+  }
+  return false;
+}
+
+function buildOtpAuthUri(secret) {
+  const issuer = 'Ecotenébrios';
+  const label = encodeURIComponent(`${issuer}:Painel`);
+  const params = new URLSearchParams({
+    secret,
+    issuer,
+    algorithm: 'SHA1',
+    digits: String(TOTP_DIGITS),
+    period: String(TOTP_PERIOD_SECONDS),
+  });
+  return `otpauth://totp/${label}?${params.toString()}`;
+}
+
+function generateRecoveryCodes() {
+  const codes = [];
+  for (let i = 0; i < RECOVERY_CODE_COUNT; i += 1) {
+    let raw = '';
+    for (let j = 0; j < 10; j += 1) {
+      raw += RECOVERY_ALPHABET[crypto.randomInt(0, RECOVERY_ALPHABET.length)];
+    }
+    codes.push(`${raw.slice(0, 5)}-${raw.slice(5)}`);
+  }
+  return codes;
+}
+
+function normalizeRecoveryCode(code) {
+  return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function hashRecoveryCode(code) {
+  const salt = crypto.randomBytes(8);
+  const normalized = normalizeRecoveryCode(code);
+  const hash = crypto.createHash('sha256').update(salt).update(normalized).digest();
+  return `${salt.toString('hex')}:${hash.toString('hex')}`;
+}
+
+function consumeRecoveryCode(code, storedHashes) {
+  const normalized = normalizeRecoveryCode(code);
+  if (!normalized || !Array.isArray(storedHashes)) return { matched: false, index: -1, remaining: storedHashes || [] };
+  const target = Buffer.from(normalized, 'utf8');
+  for (let i = 0; i < storedHashes.length; i += 1) {
+    const parts = String(storedHashes[i] || '').split(':');
+    if (parts.length !== 2) continue;
+    try {
+      const salt = Buffer.from(parts[0], 'hex');
+      const hash = Buffer.from(parts[1], 'hex');
+      const calc = crypto.createHash('sha256').update(salt).update(target).digest();
+      if (calc.length === hash.length && crypto.timingSafeEqual(calc, hash)) {
+        const remaining = storedHashes.filter((_, idx) => idx !== i);
+        return { matched: true, index: i, remaining };
+      }
+    } catch {}
+  }
+  return { matched: false, index: -1, remaining: storedHashes };
+}
+
+function pruneSessions(account, now = Date.now()) {
+  if (!account || !Array.isArray(account.sessions)) return [];
+  return account.sessions.filter((s) => s && s.sid && Date.parse(s.expiresAt) > now);
 }
 
 function hostOnly(host) {
@@ -245,7 +404,35 @@ async function clearLoginFailures(env, ip, guard) {
   await saveSecurity(env, sec);
 }
 
-export async function adminLogin(env, password, ip = 'unknown') {
+async function issueSession(env, account, ip, userAgent, auditType = 'login_success') {
+  const sid = crypto.randomBytes(12).toString('hex');
+  const now = Date.now();
+  const { token, payload } = createToken(env, { tv: Number(account?.tokenVersion || 0), sid });
+  if (account) {
+    const sessions = pruneSessions(account, now);
+    sessions.push({
+      sid,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(payload.exp * 1000).toISOString(),
+      ip,
+      userAgent: String(userAgent || '').slice(0, 200),
+    });
+    account.sessions = sessions.slice(-20);
+    account.updatedAt = new Date(now).toISOString();
+    await saveAccount(env, account);
+  }
+  await appendAudit(env, { type: auditType, ip });
+  return {
+    status: 200,
+    data: {
+      token,
+      expiresAt: new Date(payload.exp * 1000).toISOString(),
+      mustChangePassword: mustChangePassword(env, account),
+    },
+  };
+}
+
+export async function adminLogin(env, password, ip = 'unknown', userAgent = '') {
   const account = await getAccount(env);
   const stored = account?.passwordHash || bootstrapHash(env);
   const secret = String(env?.ADMIN_JWT_SECRET || '').trim();
@@ -265,27 +452,177 @@ export async function adminLogin(env, password, ip = 'unknown') {
     return { status: 401, data: { error: 'Senha incorreta.' } };
   }
   await clearLoginFailures(env, ip, guard);
-  await appendAudit(env, { type: 'login_success', ip });
-  const { token, payload } = createToken(env, { tv: Number(account?.tokenVersion || 0) });
-  return {
-    status: 200,
-    data: {
-      token,
-      expiresAt: new Date(payload.exp * 1000).toISOString(),
-      mustChangePassword: mustChangePassword(env, account),
-    },
-  };
+
+  if (account && account.totpEnabled && account.totpSecret) {
+    const { token: challengeToken, payload } = createMfaToken(env, { tv: Number(account.tokenVersion || 0) });
+    await appendAudit(env, { type: 'mfa_challenge', ip });
+    return {
+      status: 200,
+      data: {
+        mfaRequired: true,
+        challengeToken,
+        expiresAt: new Date(payload.exp * 1000).toISOString(),
+      },
+    };
+  }
+
+  return issueSession(env, account, ip, userAgent);
 }
 
-export async function adminLogout(env, ip = 'unknown') {
+export async function loginWithTotp(env, challengeToken, code, ip = 'unknown', userAgent = '') {
+  const challenge = verifyMfaToken(env, challengeToken);
+  if (!challenge) {
+    return { status: 401, data: { error: 'Verificação expirada. Faça login novamente.' } };
+  }
+  const account = await getAccount(env);
+  if (!account || !account.totpEnabled || !account.totpSecret) {
+    return { status: 400, data: { error: '2FA não está ativado.' } };
+  }
+  if (Number(challenge.payload.tv || 0) !== Number(account.tokenVersion || 0)) {
+    return { status: 401, data: { error: 'Verificação expirada. Faça login novamente.' } };
+  }
+
+  const guard = await loginGuard(env, ip);
+  if (!guard.allowed) {
+    await appendAudit(env, { type: 'mfa_blocked', ip });
+    return { status: 429, data: { error: 'Muitas tentativas. Aguarde alguns minutos.' } };
+  }
+
+  const clean = String(code || '').trim();
+  let auditType = 'login_success';
+  if (verifyTotpCode(account.totpSecret, clean)) {
+    // código do autenticador válido
+  } else {
+    const recovery = consumeRecoveryCode(clean, account.recoveryCodeHashes || []);
+    if (!recovery.matched) {
+      await recordLoginFailure(env, ip, guard);
+      await appendAudit(env, { type: 'mfa_failed', ip });
+      return { status: 401, data: { error: 'Código inválido. Confira no autenticador ou use um código de recuperação.' } };
+    }
+    account.recoveryCodeHashes = recovery.remaining;
+    auditType = 'login_recovery';
+  }
+  await clearLoginFailures(env, ip, guard);
+  return issueSession(env, account, ip, userAgent, auditType);
+}
+
+export async function adminLogout(env, ip = 'unknown', sid = '') {
   const account = await getAccount(env);
   if (account) {
-    account.tokenVersion = Number(account.tokenVersion || 0) + 1;
+    if (Array.isArray(account.sessions) && sid) {
+      account.sessions = account.sessions.filter((s) => s && s.sid !== sid);
+    } else {
+      account.tokenVersion = Number(account.tokenVersion || 0) + 1;
+    }
     account.updatedAt = new Date().toISOString();
     await saveAccount(env, account);
   }
   await appendAudit(env, { type: 'logout', ip });
   return { status: 200, data: { ok: true } };
+}
+
+export async function revokeOtherSessions(env, password, currentSid, ip = 'unknown') {
+  const account = await getAccount(env);
+  if (!account) return { status: 400, data: { error: 'Defina a senha definitiva antes de gerenciar sessões.' } };
+  if (!verifyPassword(password, account.passwordHash)) {
+    await appendAudit(env, { type: 'revoke_failed', ip });
+    return { status: 400, data: { error: 'Senha atual incorreta.' } };
+  }
+  if (!Array.isArray(account.sessions) || !currentSid) {
+    return { status: 400, data: { error: 'Faça login novamente para gerenciar sessões.' } };
+  }
+  const before = pruneSessions(account).length;
+  account.sessions = pruneSessions(account).filter((s) => s.sid === currentSid);
+  account.updatedAt = new Date().toISOString();
+  await saveAccount(env, account);
+  await appendAudit(env, { type: 'sessions_revoked', ip, removed: Math.max(0, before - account.sessions.length) });
+  return { status: 200, data: { ok: true, activeSessions: account.sessions.length } };
+}
+
+export async function totpSetup(env, password, ip = 'unknown') {
+  const account = await getAccount(env);
+  if (!account) return { status: 400, data: { error: 'Defina a senha definitiva antes de ativar o 2FA.' } };
+  if (!verifyPassword(password, account.passwordHash)) {
+    return { status: 400, data: { error: 'Senha atual incorreta.' } };
+  }
+  if (account.totpEnabled) return { status: 400, data: { error: '2FA já está ativado.' } };
+  const secret = generateTotpSecret();
+  const otpauthUri = buildOtpAuthUri(secret);
+  let qrSvg = '';
+  try {
+    qrSvg = await QRCode.toString(otpauthUri, { type: 'svg', margin: 1, width: 220, errorCorrectionLevel: 'M' });
+  } catch {
+    qrSvg = '';
+  }
+  account.totpPendingSecret = secret;
+  account.totpPendingAt = new Date().toISOString();
+  account.updatedAt = new Date().toISOString();
+  await saveAccount(env, account);
+  await appendAudit(env, { type: 'totp_setup_started', ip });
+  return { status: 200, data: { ok: true, secret, otpauthUri, qrSvg } };
+}
+
+export async function totpEnable(env, code, ip = 'unknown') {
+  const account = await getAccount(env);
+  if (!account) return { status: 400, data: { error: 'Conta não configurada.' } };
+  if (account.totpEnabled) return { status: 400, data: { error: '2FA já está ativado.' } };
+  const pending = account.totpPendingSecret;
+  const pendingAt = Date.parse(account.totpPendingAt || '');
+  if (!pending || !Number.isFinite(pendingAt) || Date.now() - pendingAt > TOTP_PENDING_TTL_MS) {
+    return { status: 400, data: { error: 'Configuração expirada. Gere um novo QR code.' } };
+  }
+  if (!verifyTotpCode(pending, code)) {
+    return { status: 400, data: { error: 'Código inválido. Confira o código de 6 dígitos no autenticador.' } };
+  }
+  const recoveryCodes = generateRecoveryCodes();
+  account.totpEnabled = true;
+  account.totpSecret = pending;
+  account.totpPendingSecret = null;
+  account.totpPendingAt = null;
+  account.recoveryCodeHashes = recoveryCodes.map(hashRecoveryCode);
+  account.updatedAt = new Date().toISOString();
+  await saveAccount(env, account);
+  await appendAudit(env, { type: 'totp_enabled', ip });
+  return { status: 200, data: { ok: true, recoveryCodes } };
+}
+
+export async function totpDisable(env, password, code, ip = 'unknown') {
+  const account = await getAccount(env);
+  if (!account || !account.totpEnabled) return { status: 400, data: { error: '2FA não está ativado.' } };
+  if (!verifyPassword(password, account.passwordHash)) {
+    return { status: 400, data: { error: 'Senha atual incorreta.' } };
+  }
+  const validTotp = verifyTotpCode(account.totpSecret, code);
+  const recovery = validTotp ? null : consumeRecoveryCode(code, account.recoveryCodeHashes || []);
+  if (!validTotp && !recovery?.matched) {
+    return { status: 400, data: { error: 'Código inválido.' } };
+  }
+  account.totpEnabled = false;
+  account.totpSecret = null;
+  account.totpPendingSecret = null;
+  account.totpPendingAt = null;
+  account.recoveryCodeHashes = [];
+  account.updatedAt = new Date().toISOString();
+  await saveAccount(env, account);
+  await appendAudit(env, { type: 'totp_disabled', ip });
+  return { status: 200, data: { ok: true } };
+}
+
+export async function regenerateRecoveryCodes(env, password, code, ip = 'unknown') {
+  const account = await getAccount(env);
+  if (!account || !account.totpEnabled) return { status: 400, data: { error: 'Ative o 2FA primeiro.' } };
+  if (!verifyPassword(password, account.passwordHash)) {
+    return { status: 400, data: { error: 'Senha atual incorreta.' } };
+  }
+  if (!verifyTotpCode(account.totpSecret, code)) {
+    return { status: 400, data: { error: 'Informe um código atual do autenticador.' } };
+  }
+  const recoveryCodes = generateRecoveryCodes();
+  account.recoveryCodeHashes = recoveryCodes.map(hashRecoveryCode);
+  account.updatedAt = new Date().toISOString();
+  await saveAccount(env, account);
+  await appendAudit(env, { type: 'recovery_regenerated', ip });
+  return { status: 200, data: { ok: true, recoveryCodes } };
 }
 
 export async function changeAdminPassword(env, currentPassword, newPassword, ip = 'unknown') {
@@ -302,19 +639,27 @@ export async function changeAdminPassword(env, currentPassword, newPassword, ip 
   if (verifyPassword(next, stored)) return { status: 400, data: { error: 'A nova senha precisa ser diferente da atual.' } };
 
   const tokenVersion = Number(account?.tokenVersion || 0) + 1;
-  const now = new Date().toISOString();
+  const now = Date.now();
+  const sid = crypto.randomBytes(12).toString('hex');
+  const { token, payload } = createToken(env, { tv: tokenVersion, sid });
   const updated = {
+    ...(account || {}),
     version: 1,
     passwordHash: hashPassword(next),
     mustChangePassword: false,
     tokenVersion,
-    createdAt: account?.createdAt || now,
-    updatedAt: now,
+    sessions: [{
+      sid,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(payload.exp * 1000).toISOString(),
+      ip,
+    }],
+    createdAt: account?.createdAt || new Date(now).toISOString(),
+    updatedAt: new Date(now).toISOString(),
   };
   await saveAccount(env, updated);
   await saveSecurity(env, emptySecurity());
   await appendAudit(env, { type: 'password_changed', ip });
-  const { token, payload } = createToken(env, { tv: tokenVersion });
   return {
     status: 200,
     data: {
@@ -322,6 +667,32 @@ export async function changeAdminPassword(env, currentPassword, newPassword, ip 
       token,
       expiresAt: new Date(payload.exp * 1000).toISOString(),
       mustChangePassword: false,
+    },
+  };
+}
+
+export async function securityInfo(env, currentSid = '') {
+  const account = await getAccount(env);
+  const audit = (await readJson(env, AUDIT_PATH, 'audit')) || {};
+  const events = Array.isArray(audit.events) ? audit.events.slice(-30).reverse() : [];
+  const sessions = pruneSessions(account).map((s) => ({
+    current: Boolean(currentSid && s.sid === currentSid),
+    createdAt: s.createdAt || null,
+    expiresAt: s.expiresAt || null,
+    ip: s.ip || '',
+    userAgent: s.userAgent || '',
+  }));
+  return {
+    status: 200,
+    data: {
+      accountExists: Boolean(account),
+      mustChangePassword: mustChangePassword(env, account),
+      totpEnabled: Boolean(account?.totpEnabled),
+      totpPending: Boolean(account?.totpPendingSecret && Date.parse(account?.totpPendingAt || '') + TOTP_PENDING_TTL_MS > Date.now()),
+      recoveryCodesRemaining: Array.isArray(account?.recoveryCodeHashes) ? account.recoveryCodeHashes.length : 0,
+      passwordUpdatedAt: account?.updatedAt || null,
+      sessions,
+      audit: events,
     },
   };
 }
@@ -553,10 +924,19 @@ export function ordersToCsv(orders) {
 export async function handleAdminAction(env, action, method, params = {}, body = {}, meta = {}) {
   const get = (k) => params[k] ?? body[k];
   const ip = meta.ip || 'unknown';
+  const sid = meta.sid || '';
 
   if (action === 'session') {
     const account = await getAccount(env);
-    return { status: 200, data: { authenticated: true, mustChangePassword: mustChangePassword(env, account), expiresAt: meta.expiresAt || null } };
+    return {
+      status: 200,
+      data: {
+        authenticated: true,
+        mustChangePassword: mustChangePassword(env, account),
+        totpEnabled: Boolean(account?.totpEnabled),
+        expiresAt: meta.expiresAt || null,
+      },
+    };
   }
 
   if (action === 'change-password') {
@@ -567,7 +947,41 @@ export async function handleAdminAction(env, action, method, params = {}, body =
 
   if (action === 'logout') {
     if (method !== 'POST') return { status: 405, data: { error: 'Use POST.' } };
-    const result = await adminLogout(env, ip);
+    const result = await adminLogout(env, ip, sid);
+    return { status: result.status, data: result.data };
+  }
+
+  if (action === 'security') {
+    return securityInfo(env, sid);
+  }
+
+  if (action === 'totp-setup') {
+    if (method !== 'POST') return { status: 405, data: { error: 'Use POST.' } };
+    const result = await totpSetup(env, get('password'), ip);
+    return { status: result.status, data: result.data };
+  }
+
+  if (action === 'totp-enable') {
+    if (method !== 'POST') return { status: 405, data: { error: 'Use POST.' } };
+    const result = await totpEnable(env, get('code'), ip);
+    return { status: result.status, data: result.data };
+  }
+
+  if (action === 'totp-disable') {
+    if (method !== 'POST') return { status: 405, data: { error: 'Use POST.' } };
+    const result = await totpDisable(env, get('password'), get('code'), ip);
+    return { status: result.status, data: result.data };
+  }
+
+  if (action === 'recovery-regenerate') {
+    if (method !== 'POST') return { status: 405, data: { error: 'Use POST.' } };
+    const result = await regenerateRecoveryCodes(env, get('password'), get('code'), ip);
+    return { status: result.status, data: result.data };
+  }
+
+  if (action === 'revoke-sessions') {
+    if (method !== 'POST') return { status: 405, data: { error: 'Use POST.' } };
+    const result = await revokeOtherSessions(env, get('password'), sid, ip);
     return { status: result.status, data: result.data };
   }
 
