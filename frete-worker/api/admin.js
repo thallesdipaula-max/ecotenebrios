@@ -1,5 +1,5 @@
 import { corsHeaders } from '../frete-core.mjs';
-import { adminLogin, verifyToken, handleAdminAction } from '../admin-core.mjs';
+import { adminLogin, verifySession, handleAdminAction } from '../admin-core.mjs';
 
 export const config = { maxDuration: 60 };
 
@@ -40,14 +40,14 @@ export default async function handler(req, res) {
   try {
     if (action === 'login') {
       if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
-      const result = adminLogin(process.env, body.password ?? query.password, clientIp(req));
+      const result = await adminLogin(process.env, body.password ?? query.password, clientIp(req));
       return res.status(result.status).json(result.data);
     }
 
     if (!action) return res.status(400).json({ error: 'Informe action.' });
 
     const token = readBearer(req);
-    const session = verifyToken(process.env, token);
+    const session = await verifySession(process.env, token);
     if (!session) return res.status(401).json({ error: 'Sessão inválida ou expirada. Faça login novamente.' });
 
     const result = await handleAdminAction(process.env, action, req.method, query, body);

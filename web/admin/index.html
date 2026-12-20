@@ -205,6 +205,19 @@
     </form>
   </div>
 
+  <!-- Troca obrigatória de senha -->
+  <div id="changeView" class="login-wrap hidden">
+    <form id="changeForm" class="login-card" autocomplete="off">
+      <h1>Defina sua senha</h1>
+      <p>Você entrou com uma senha temporária. Escolha uma senha só sua, com pelo menos 12 caracteres.</p>
+      <div id="changeError" class="login-error hidden"></div>
+      <input id="currentPassword" type="password" placeholder="Senha temporária atual" autocomplete="current-password" required>
+      <input id="newPassword" type="password" placeholder="Nova senha (mín. 12 caracteres)" autocomplete="new-password" required>
+      <input id="confirmPassword" type="password" placeholder="Repita a nova senha" autocomplete="new-password" required>
+      <button id="changeButton" type="submit" class="btn block">Salvar nova senha</button>
+    </form>
+  </div>
+
   <!-- Painel -->
   <div id="appView" class="hidden">
     <header class="topbar">
@@ -297,6 +310,7 @@
     const state = {
       token: null,
       expiresAt: null,
+      mustChangePassword: false,
       orders: [],
       summary: null,
       currentOrder: null,
@@ -420,6 +434,7 @@
 
     function showLogin(message = '') {
       $('appView').classList.add('hidden');
+      $('changeView').classList.add('hidden');
       $('drawerOverlay').classList.add('hidden');
       $('loginView').classList.remove('hidden');
       const err = $('loginError');
@@ -429,8 +444,20 @@
       $('loginPassword').focus();
     }
 
+    function showChangePassword(message = '') {
+      $('loginView').classList.add('hidden');
+      $('appView').classList.add('hidden');
+      $('drawerOverlay').classList.add('hidden');
+      $('changeView').classList.remove('hidden');
+      const err = $('changeError');
+      if (message) { err.textContent = message; err.classList.remove('hidden'); }
+      else { err.classList.add('hidden'); }
+      $('currentPassword').focus();
+    }
+
     async function showApp() {
       $('loginView').classList.add('hidden');
+      $('changeView').classList.add('hidden');
       $('appView').classList.remove('hidden');
       await loadAll();
     }
@@ -744,11 +771,46 @@
         try { data = await res.json(); } catch {}
         if (!res.ok) throw new Error(data.error || 'Não foi possível entrar.');
         saveSession(data.token, data.expiresAt);
-        await showApp();
+        if (data.mustChangePassword) {
+          showChangePassword();
+        } else {
+          await showApp();
+        }
       } catch (e) {
         const err = $('loginError');
         err.textContent = e.message;
         err.classList.remove('hidden');
+      } finally { btn.disabled = false; }
+    });
+
+    $('changeForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const currentPassword = $('currentPassword').value;
+      const newPassword = $('newPassword').value;
+      const confirmPassword = $('confirmPassword').value;
+      const err = $('changeError');
+      const fail = (msg) => { err.textContent = msg; err.classList.remove('hidden'); };
+
+      if (newPassword.length < 12) return fail('A nova senha precisa ter pelo menos 12 caracteres.');
+      if (newPassword !== confirmPassword) return fail('As senhas não conferem.');
+      if (newPassword === currentPassword) return fail('A nova senha precisa ser diferente da atual.');
+
+      const btn = $('changeButton');
+      btn.disabled = true;
+      err.classList.add('hidden');
+      try {
+        const data = await api('change-password', {
+          method: 'POST',
+          body: { currentPassword, newPassword },
+        });
+        saveSession(data.token, data.expiresAt);
+        $('currentPassword').value = '';
+        $('newPassword').value = '';
+        $('confirmPassword').value = '';
+        toast('Senha atualizada.');
+        await showApp();
+      } catch (e) {
+        fail(e.message);
       } finally { btn.disabled = false; }
     });
 
@@ -793,8 +855,12 @@
 
     (async function init() {
       if (restoreSession()) {
-        try { await showApp(); return; }
-        catch { clearSession(); }
+        try {
+          const data = await api('session');
+          if (data.mustChangePassword) return showChangePassword();
+          await showApp();
+          return;
+        } catch { clearSession(); }
       }
       showLogin();
     })();

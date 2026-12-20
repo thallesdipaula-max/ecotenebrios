@@ -1,5 +1,6 @@
 // Autenticação e operações da área administrativa (/admin).
 import crypto from 'node:crypto';
+import { put, get } from '@vercel/blob';
 import {
   listOrders,
   getOrderById,
@@ -15,7 +16,52 @@ import {
 const TOKEN_TTL_SECONDS = 8 * 60 * 60;
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 6;
+const ACCOUNT_PATH = 'auth/account.json';
 const loginAttempts = new Map();
+let memoryAccount = null;
+
+function hasBlob(env) {
+  return Boolean(String(env?.BLOB_READ_WRITE_TOKEN || '').trim());
+}
+
+async function getAccount(env) {
+  if (!hasBlob(env)) return memoryAccount;
+  try {
+    const blob = await get(ACCOUNT_PATH, {
+      access: 'private',
+      useCache: false,
+      token: String(env.BLOB_READ_WRITE_TOKEN).trim(),
+    });
+    if (!blob) return null;
+    const text = await new Response(blob.stream).text();
+    const data = JSON.parse(text);
+    return data && typeof data === 'object' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+async function saveAccount(env, account) {
+  memoryAccount = account;
+  if (!hasBlob(env)) return account;
+  await put(ACCOUNT_PATH, JSON.stringify(account, null, 2), {
+    access: 'private',
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    contentType: 'application/json',
+    token: String(env.BLOB_READ_WRITE_TOKEN).trim(),
+  });
+  return account;
+}
+
+function bootstrapHash(env) {
+  return String(env?.ADMIN_PASSWORD_HASH || '').trim();
+}
+
+function mustChangePassword(env, account) {
+  if (account) return Boolean(account.mustChangePassword);
+  return String(env?.ADMIN_FORCE_PASSWORD_CHANGE ?? '1') !== '0';
+}
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16);
@@ -48,11 +94,11 @@ function b64urlDecode(str) {
   return Buffer.from(pad + '='.repeat((4 - pad.length % 4) % 4), 'base64');
 }
 
-export function createToken(env, ttlSeconds = TOKEN_TTL_SECONDS) {
+export function createToken(env, { ttlSeconds = TOKEN_TTL_SECONDS, tv = 0 } = {}) {
   const secret = String(env?.ADMIN_JWT_SECRET || '').trim();
   if (!secret) throw new Error('ADMIN_JWT_SECRET não configurado.');
   const now = Math.floor(Date.now() / 1000);
-  const payload = { sub: 'admin', iat: now, exp: now + ttlSeconds };
+  const payload = { sub: 'admin', iat: now, exp: now + ttlSeconds, tv: Number(tv) || 0 };
   const body = b64url(JSON.stringify(payload));
   const sig = b64url(crypto.createHmac('sha256', secret).update(body).digest());
   return { token: `${body}.${sig}`, payload };
@@ -77,6 +123,16 @@ export function verifyToken(env, token) {
   }
 }
 
+export async function verifySession(env, token) {
+  const session = verifyToken(env, token);
+  if (!session) return null;
+  const account = await getAccount(env);
+  const currentTv = Number(account?.tokenVersion || 0);
+  const tokenTv = Number(session.payload.tv || 0);
+  if (tokenTv !== currentTv) return null;
+  return { ...session, mustChangePassword: mustChangePassword(env, account) };
+}
+
 function rateLimit(ip) {
   const now = Date.now();
   let entry = loginAttempts.get(ip);
@@ -87,8 +143,9 @@ function rateLimit(ip) {
   return entry;
 }
 
-export function adminLogin(env, password, ip = 'unknown') {
-  const stored = String(env?.ADMIN_PASSWORD_HASH || '').trim();
+export async function adminLogin(env, password, ip = 'unknown') {
+  const account = await getAccount(env);
+  const stored = account?.passwordHash || bootstrapHash(env);
   const secret = String(env?.ADMIN_JWT_SECRET || '').trim();
   if (!stored || !secret) {
     return { status: 503, data: { error: 'Área administrativa não configurada.' } };
@@ -104,10 +161,49 @@ export function adminLogin(env, password, ip = 'unknown') {
     return { status: 401, data: { error: 'Senha incorreta.' } };
   }
   loginAttempts.delete(ip);
-  const { token, payload } = createToken(env);
+  const { token, payload } = createToken(env, { tv: Number(account?.tokenVersion || 0) });
   return {
     status: 200,
-    data: { token, expiresAt: new Date(payload.exp * 1000).toISOString() },
+    data: {
+      token,
+      expiresAt: new Date(payload.exp * 1000).toISOString(),
+      mustChangePassword: mustChangePassword(env, account),
+    },
+  };
+}
+
+export async function changeAdminPassword(env, currentPassword, newPassword) {
+  const account = await getAccount(env);
+  const stored = account?.passwordHash || bootstrapHash(env);
+  if (!stored) return { status: 503, data: { error: 'Área administrativa não configurada.' } };
+  if (!verifyPassword(currentPassword, stored)) {
+    return { status: 401, data: { error: 'Senha atual incorreta.' } };
+  }
+  const next = String(newPassword || '');
+  if (next.length < 12) return { status: 400, data: { error: 'A nova senha precisa ter pelo menos 12 caracteres.' } };
+  if (next.length > 128) return { status: 400, data: { error: 'A nova senha é muito longa.' } };
+  if (verifyPassword(next, stored)) return { status: 400, data: { error: 'A nova senha precisa ser diferente da atual.' } };
+
+  const tokenVersion = Number(account?.tokenVersion || 0) + 1;
+  const now = new Date().toISOString();
+  const updated = {
+    version: 1,
+    passwordHash: hashPassword(next),
+    mustChangePassword: false,
+    tokenVersion,
+    createdAt: account?.createdAt || now,
+    updatedAt: now,
+  };
+  await saveAccount(env, updated);
+  const { token, payload } = createToken(env, { tv: tokenVersion });
+  return {
+    status: 200,
+    data: {
+      ok: true,
+      token,
+      expiresAt: new Date(payload.exp * 1000).toISOString(),
+      mustChangePassword: false,
+    },
   };
 }
 
@@ -337,6 +433,17 @@ export function ordersToCsv(orders) {
 // Despacha as ações protegidas da área admin (requer token válido).
 export async function handleAdminAction(env, action, method, params = {}, body = {}) {
   const get = (k) => params[k] ?? body[k];
+
+  if (action === 'session') {
+    const account = await getAccount(env);
+    return { status: 200, data: { authenticated: true, mustChangePassword: mustChangePassword(env, account) } };
+  }
+
+  if (action === 'change-password') {
+    if (method !== 'POST') return { status: 405, data: { error: 'Use POST.' } };
+    const result = await changeAdminPassword(env, get('currentPassword'), get('newPassword'));
+    return { status: result.status, data: result.data };
+  }
 
   if (action === 'summary') {
     const orders = await listOrders(env, { limit: 500 });
