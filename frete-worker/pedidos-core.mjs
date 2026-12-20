@@ -146,6 +146,22 @@ function isBalanceError(message) {
   return /saldo|balance|insuficient|insufficient|sem cr[eé]dito|credit|wallet|carteira|pagamento/i.test(String(message || ''));
 }
 
+const DEFAULT_LOGGI_EXPRESS_AGENCY_ID = 38840; // Pegaki Tatuífer - Rua Quinze de Novembro, 895, Centro, Tatuí/SP
+
+function normText(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function requiredAgencyId(env, order) {
+  const carrier = normText(order?.shipping?.carrier);
+  const service = normText(order?.shipping?.serviceName);
+  if (carrier.includes('loggi') && service.includes('express')) {
+    const id = Number(env?.MELHOR_ENVIO_AGENCY_ID || DEFAULT_LOGGI_EXPRESS_AGENCY_ID);
+    return Number.isFinite(id) && id > 0 ? Math.round(id) : DEFAULT_LOGGI_EXPRESS_AGENCY_ID;
+  }
+  return null;
+}
+
 function formatAgency(a, fallbackId) {
   const addr = a?.address || {};
   const city = addr.city?.city || (typeof addr.city === 'string' ? addr.city : '');
@@ -399,7 +415,7 @@ function buildCartPayload(env, order) {
   const toPhone = String(customer.whatsapp || '').replace(/\D/g, '');
   const productsTotal = Number(items.reduce((s, it) => s + Number(it.unitPrice || 0) * Number(it.quantity || 1), 0).toFixed(2));
 
-  return {
+  const payload = {
     service: Number(shipping.serviceId),
     from: {
       name: String(env?.MELHOR_ENVIO_FROM_NAME || 'Raíssa Sarles Oliveira De Paula'),
@@ -456,6 +472,9 @@ function buildCartPayload(env, order) {
       }],
     },
   };
+  const agencyId = requiredAgencyId(env, order);
+  if (agencyId) payload.agency = agencyId;
+  return payload;
 }
 
 async function attemptFulfillment(env, order) {
@@ -474,7 +493,23 @@ async function attemptFulfillment(env, order) {
     return;
   }
 
+  const requiredAgency = requiredAgencyId(env, order);
+
   // 1) Carrinho no Melhor Envio
+  // Migra carrinhos antigos criados sem ponto de coleta (Loggi Express exige Pegaki definido no carrinho).
+  if (f.melhorenvioOrderId && requiredAgency && !f.paidAt && !f.generatedAt && Number(f.cartAgencyId || 0) !== Number(requiredAgency)) {
+    const oldId = f.melhorenvioOrderId;
+    const del = await meRequest(env, 'DELETE', `/api/v2/me/cart/${encodeURIComponent(oldId)}`);
+    pushEvent(order, 'cart_recreated', `Carrinho antigo removido para definir o ponto de coleta (Pegaki ${requiredAgency})${del.ok ? '' : ' — aviso: remoção retornou HTTP ' + del.status}`);
+    f.melhorenvioOrderId = null;
+    f.protocol = null;
+    f.shippingQuoted = null;
+    f.agency = null;
+    f.meStatus = null;
+    if (order.shipping) delete order.shipping.quotedAtCart;
+    await saveOrder(env, order);
+  }
+
   if (!f.melhorenvioOrderId) {
     f.status = 'creating_cart';
     order.status = 'label_processing';
@@ -493,10 +528,12 @@ async function attemptFulfillment(env, order) {
     }
     f.melhorenvioOrderId = String(cart.data.id);
     f.protocol = cart.data.protocol || null;
+    f.cartAgencyId = requiredAgency || null;
     await captureMeAgency(env, order, cart.data);
+    if (requiredAgency && !f.agency) await captureMeAgency(env, order, { agency_id: requiredAgency });
     f.shippingQuoted = Number(cart.data.price ?? cart.data.quote ?? NaN);
     if (Number.isFinite(f.shippingQuoted)) order.shipping.quotedAtCart = f.shippingQuoted;
-    pushEvent(order, 'cart_created', `Envio criado no Melhor Envio${f.protocol ? ' (' + f.protocol + ')' : ''}`);
+    pushEvent(order, 'cart_created', `Envio criado no Melhor Envio${f.protocol ? ' (' + f.protocol + ')' : ''}${requiredAgency ? ' • ponto de coleta definido' : ''}`);
     await saveOrder(env, order);
   }
 
