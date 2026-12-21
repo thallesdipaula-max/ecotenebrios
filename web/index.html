@@ -360,13 +360,13 @@
     <!-- WhatsApp Floating Button (Mobile) -->
     <a href="https://wa.me/5515981098418?text=Olá!%20Gostaria%20de%20saber%20mais%20sobre%20os%20produtos%20da%20Ecotenébrios."
         class="whatsapp-float" target="_blank" rel="noopener" aria-label="Conversar no WhatsApp">
-        <img src="./assets/images/whatsapp-icon.webp" alt="WhatsApp" class="whatsapp-icon" width="490" height="509">
+        <img src="./assets/images/whatsapp-icon.webp" alt="WhatsApp" class="whatsapp-icon" width="96" height="100">
     </a>
 
     <!-- Header Slim -->
     <header class="header home-header">
         <a href="./index.html" aria-label="Página inicial Ecotenébrios">
-            <img src="./assets/images/logo.webp" alt="Logo Ecotenébrios" class="header-logo" width="500" height="500">
+            <img src="./assets/images/logo-header.webp" alt="Logo Ecotenébrios" class="header-logo" width="160" height="160">
         </a>
         <nav class="header-nav" id="mobileNavMenu" aria-label="Navegação principal">
             <a href="./index.html#produtos-vitrine">Vitrine</a>
@@ -545,8 +545,8 @@
                     <article class="product-carousel-card">
                         <span class="carousel-card-badge" style="background: #4F6D4A;">Adubo Orgânico</span>
                         <div class="carousel-card-img-wrap">
-                            <img src="./assets/images/capa_frass.webp" alt="Frass de Tenébrio Adubo Orgânico 500g"
-                                loading="lazy" width="480" height="480">
+                            <img src="./assets/images/oferta-frass.webp" alt="Frass de Tenébrio Adubo Orgânico 500g"
+                                loading="lazy" width="640" height="640">
                         </div>
                         <div>
                             <h3 class="carousel-card-title">Frass de Tenébrio (500g)</h3>
@@ -764,7 +764,7 @@
                 <div class="blog-grid">
                     <article class="blog-card">
                         <div class="blog-card-image" style="overflow: hidden; display: block; height: 180px;">
-                            <img loading="lazy" src="./assets/images/thumbnail_diferencas_nutricionais.webp"
+                            <img loading="lazy" src="./assets/images/thumb_thumbnail_diferencas_nutricionais.webp" srcset="./assets/images/thumb_thumbnail_diferencas_nutricionais.webp 400w, ./assets/images/thumbnail_diferencas_nutricionais.webp 1200w" sizes="(min-width: 1024px) 360px, (min-width: 768px) 50vw, 100vw"
                                 alt="Tabela nutricional do tenébrio: diferenças entre vivo e desidratado" width="400"
                                 height="225" style="width: 100%; height: 100%; object-fit: cover; display: block;">
                         </div>
@@ -781,7 +781,7 @@
 
                     <article class="blog-card">
                         <div class="blog-card-image" style="overflow: hidden; display: block; height: 180px;">
-                            <img loading="lazy" src="./assets/images/capa_conservar_tenebrios.webp"
+                            <img loading="lazy" src="./assets/images/thumb_capa_conservar_tenebrios.webp" srcset="./assets/images/thumb_capa_conservar_tenebrios.webp 400w, ./assets/images/capa_conservar_tenebrios.webp 1200w" sizes="(min-width: 1024px) 360px, (min-width: 768px) 50vw, 100vw"
                                 alt="Como criar tenébrio em casa passo a passo" width="400" height="225"
                                 style="width: 100%; height: 100%; object-fit: cover; display: block;">
                         </div>
@@ -815,7 +815,7 @@
 
                     <article class="blog-card">
                         <div class="blog-card-image" style="overflow: hidden; display: block; height: 180px;">
-                            <img loading="lazy" src="./assets/images/capa_aves_de_canto.webp"
+                            <img loading="lazy" src="./assets/images/thumb_capa_aves_de_canto.webp" srcset="./assets/images/thumb_capa_aves_de_canto.webp 400w, ./assets/images/capa_aves_de_canto.webp 1200w" sizes="(min-width: 1024px) 360px, (min-width: 768px) 50vw, 100vw"
                                 alt="Tenébrio para aves de canto: trinca-ferro, curió e coleiro" width="400"
                                 height="225" style="width: 100%; height: 100%; object-fit: cover; display: block;">
                         </div>
@@ -832,7 +832,7 @@
 
                     <article class="blog-card">
                         <div class="blog-card-image" style="overflow: hidden; display: block; height: 180px;">
-                            <img loading="lazy" src="./assets/images/capa_gecko_pogona_instinto.webp"
+                            <img loading="lazy" src="./assets/images/thumb_capa_gecko_pogona_instinto.webp" srcset="./assets/images/thumb_capa_gecko_pogona_instinto.webp 400w, ./assets/images/capa_gecko_pogona_instinto.webp 1200w" sizes="(min-width: 1024px) 360px, (min-width: 768px) 50vw, 100vw"
                                 alt="Gecko ou Pogona sem comer: como estimular o apetite" width="400" height="225"
                                 style="width: 100%; height: 100%; object-fit: cover; display: block;">
                         </div>
@@ -849,7 +849,7 @@
 
                     <article class="blog-card">
                         <div class="blog-card-image" style="overflow: hidden; display: block; height: 180px;">
-                            <img loading="lazy" src="./assets/images/capa_frass.webp"
+                            <img loading="lazy" src="./assets/images/thumb_capa_frass.webp" srcset="./assets/images/thumb_capa_frass.webp 400w, ./assets/images/capa_frass.webp 1200w" sizes="(min-width: 1024px) 360px, (min-width: 768px) 50vw, 100vw"
                                 alt="Frass de tenébrio como adubo orgânico" width="400" height="225"
                                 style="width: 100%; height: 100%; object-fit: cover; display: block;">
                         </div>
@@ -1154,8 +1154,16 @@
             const dots = document.querySelectorAll('#carouselDots .carousel-dot');
             if (!track || dots.length === 0) return;
 
-            recalcularLarguraCard();
-            window.addEventListener('resize', recalcularLarguraCard, { passive: true });
+            // Mede a largura do card fora do ciclo de layout do carregamento (evita reflow forçado)
+            requestAnimationFrame(recalcularLarguraCard);
+            let resizeRaf = 0;
+            window.addEventListener('resize', function () {
+                if (resizeRaf) return;
+                resizeRaf = requestAnimationFrame(function () {
+                    resizeRaf = 0;
+                    recalcularLarguraCard();
+                });
+            }, { passive: true });
 
             let scrollTimeout;
             track.addEventListener('scroll', function () {
