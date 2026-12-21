@@ -3,7 +3,7 @@
 // -> salva pedido no Blob -> compra e gera a etiqueta no Melhor Envio -> salva rastreio/link de impressão.
 
 import { put, get, list } from '@vercel/blob';
-import { ORIGIN_CEP, PRODUCTS, handleQuoteRequest } from './frete-core.mjs';
+import { ORIGIN_CEP, PRODUCTS, PICKUP_AGENCY_ID, PICKUP_AGENCY_SERVICES, handleQuoteRequest } from './frete-core.mjs';
 
 const ORDERS_PREFIX = 'orders/';
 const FULFILLMENT_COOLDOWN_MS = 5 * 60 * 1000;
@@ -146,20 +146,11 @@ function isBalanceError(message) {
   return /saldo|balance|insuficient|insufficient|sem cr[eé]dito|credit|wallet|carteira|pagamento/i.test(String(message || ''));
 }
 
-const DEFAULT_LOGGI_EXPRESS_AGENCY_ID = 38840; // Pegaki Tatuífer - Rua Quinze de Novembro, 895, Centro, Tatuí/SP
-
-function normText(value) {
-  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-}
-
 function requiredAgencyId(env, order) {
-  const carrier = normText(order?.shipping?.carrier);
-  const service = normText(order?.shipping?.serviceName);
-  if (carrier.includes('loggi') && service.includes('express')) {
-    const id = Number(env?.MELHOR_ENVIO_AGENCY_ID || DEFAULT_LOGGI_EXPRESS_AGENCY_ID);
-    return Number.isFinite(id) && id > 0 ? Math.round(id) : DEFAULT_LOGGI_EXPRESS_AGENCY_ID;
-  }
-  return null;
+  const serviceId = Number(order?.shipping?.serviceId);
+  if (!PICKUP_AGENCY_SERVICES.has(serviceId)) return null;
+  const id = Number(env?.MELHOR_ENVIO_AGENCY_ID || PICKUP_AGENCY_ID);
+  return Number.isFinite(id) && id > 0 ? Math.round(id) : PICKUP_AGENCY_ID;
 }
 
 function formatAgency(a, fallbackId) {
@@ -496,7 +487,7 @@ async function attemptFulfillment(env, order) {
   const requiredAgency = requiredAgencyId(env, order);
 
   // 1) Carrinho no Melhor Envio
-  // Migra carrinhos antigos criados sem ponto de coleta (Loggi Express exige Pegaki definido no carrinho).
+  // Migra carrinhos antigos criados sem ponto de coleta (serviços elegíveis exigem o Pegaki definido no carrinho).
   if (f.melhorenvioOrderId && requiredAgency && !f.paidAt && !f.generatedAt && Number(f.cartAgencyId || 0) !== Number(requiredAgency)) {
     const oldId = f.melhorenvioOrderId;
     const del = await meRequest(env, 'DELETE', `/api/v2/me/cart/${encodeURIComponent(oldId)}`);

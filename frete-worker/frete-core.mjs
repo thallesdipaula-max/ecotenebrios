@@ -7,6 +7,10 @@ export const MAX_LIVE_DAYS = 5;
 // Transportadoras com ponto de postagem confirmado em Tatuí/SP
 const TATUI_CARRIERS = new Set(['correios', 'jadlog', 'loggi', 'jet', 'j&t', 'j&t express']);
 
+// Ponto de postagem padrão: Pegaki Tatuífer (Tatuí/SP) — serviços aceitos por essa unidade.
+export const PICKUP_AGENCY_ID = 38840;
+export const PICKUP_AGENCY_SERVICES = new Set([1, 2, 12, 17, 22, 27, 31, 33, 36]);
+
 export const ALLOWED_ORIGINS = new Set([
   'https://ecotenebrios.com.br',
   'https://www.ecotenebrios.com.br',
@@ -103,7 +107,7 @@ export function applyBusinessRules(rawQuotes, { cepInfo, finalSubtotal, hasLive 
     .filter((q) => {
       if (q.error || q.price == null || Number(q.price) <= 0) return false;
       const comp = (q.company?.name || '').trim().toLowerCase();
-      return TATUI_CARRIERS.has(comp);
+      return TATUI_CARRIERS.has(comp) && PICKUP_AGENCY_SERVICES.has(Number(q.id));
     })
     .map((q) => {
       const price = Number(Number(q.custom_price ?? q.price).toFixed(2));
