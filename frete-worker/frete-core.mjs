@@ -406,6 +406,8 @@ export async function handleCheckoutRequest(body, env, origin = '') {
       city,
       uf,
       full_address: fullAddress,
+      service_id: String(quote.id),
+      items: cart.productsPayload.map((p) => `${p.id}:${p.quantity}`).join(','),
       carrier: quote.company,
       shipping_service: quote.name,
       shipping_days: quote.days,
@@ -420,6 +422,7 @@ export async function handleCheckoutRequest(body, env, origin = '') {
   prefPayload.notification_url = `${publicApiBase}/api/webhook-mp`;
   if (!isLocalOrigin) {
     prefPayload.auto_return = 'approved';
+    prefPayload.notification_url = 'https://ecotenebrios-frete.vercel.app/api/mp-webhook';
   }
 
   const mpRes = await fetch('https://api.mercadopago.com/checkout/preferences', {
@@ -450,4 +453,139 @@ export async function handleCheckoutRequest(body, env, origin = '') {
       init_point: mpData.init_point,
     },
   };
+}
+
+
+// ================= Pós-pagamento: registra o pedido no carrinho do Melhor Envio =================
+const meBase = (env) => (String(env.MELHOR_ENVIO_SANDBOX || '').toLowerCase() === 'true' ? 'https://sandbox.melhorenvio.com.br' : 'https://melhorenvio.com.br');
+const meHeaders = (env) => ({
+  'Accept': 'application/json',
+  'Content-Type': 'application/json',
+  'Authorization': `Bearer ${(env.MELHOR_ENVIO_TOKEN || '').trim()}`,
+  'User-Agent': `Ecotenebrios (${(env.MELHOR_ENVIO_EMAIL || 'raissa_sarles@hotmail.com').trim()})`,
+});
+
+export function parseItemsFromMeta(meta) {
+  const out = {};
+  for (const part of String(meta?.items || '').split(',')) {
+    const [id, q] = part.split(':');
+    if (PRODUCTS[id] && Number(q) > 0) out[id] = Number(q);
+  }
+  if (Object.keys(out).length) return out;
+  for (const seg of String(meta?.items_summary || '').split('|')) {
+    const m = seg.trim().match(/^(\d+)x\s+(.*)$/);
+    if (!m) continue;
+    const title = m[2].toLowerCase();
+    for (const [id, spec] of Object.entries(PRODUCTS)) {
+      if (title.startsWith(spec.name.toLowerCase())) out[id] = (out[id] || 0) + Number(m[1]);
+    }
+  }
+  return out;
+}
+
+export async function createMelhorEnvioCart(meta, paymentId, env, { dryRun = false } = {}) {
+  const headers = meHeaders(env);
+  const base = meBase(env);
+  const tag = `MP-${paymentId}`;
+
+  const items = parseItemsFromMeta(meta);
+  const cart = computeCartSummary(items);
+  if (!cart.totalItems) throw new Error('Pedido sem itens reconhecíveis nos metadados.');
+
+  // idempotência: não duplica se o webhook for reenviado
+  const cartRes = await fetch(`${base}/api/v2/me/cart`, { headers });
+  if (cartRes.ok) {
+    const list = (await cartRes.json()).data || [];
+    const dup = list.find((it) => JSON.stringify(it.tags || []).includes(tag));
+    if (dup) return { id: dup.id, duplicated: true };
+  }
+
+  let serviceId = Number(meta.service_id || 0);
+  if (!serviceId) {
+    const q = await handleQuoteRequest({ cep: meta.cep, items }, env);
+    const found = (q.data.quotes || []).find((x) => x.company === meta.carrier && x.name === meta.shipping_service);
+    if (!found) throw new Error('Não foi possível identificar o serviço de frete do pedido.');
+    serviceId = Number(found.id);
+  }
+
+  const meRes = await fetch(`${base}/api/v2/me`, { headers });
+  const addrRes = await fetch(`${base}/api/v2/me/addresses`, { headers });
+  if (!meRes.ok || !addrRes.ok) throw new Error('Falha ao ler remetente no Melhor Envio.');
+  const me = await meRes.json();
+  const sender = ((await addrRes.json()).data || [])[0];
+  if (!sender) throw new Error('Remetente sem endereço cadastrado no Melhor Envio.');
+
+  const body = {
+    service: serviceId,
+    from: {
+      name: `${me.firstname} ${me.lastname}`.trim(),
+      phone: String(me.phone?.phone || '').replace(/\D/g, ''),
+      email: me.email || env.MELHOR_ENVIO_EMAIL,
+      document: String(me.document || '').replace(/\D/g, ''),
+      address: sender.address,
+      complement: sender.complement || '',
+      number: String(sender.number),
+      district: sender.district,
+      city: sender.city?.city,
+      state_abbr: sender.city?.state?.state_abbr,
+      country_id: 'BR',
+      postal_code: String(sender.postal_code).replace(/\D/g, ''),
+    },
+    to: {
+      name: String(meta.customer_name || '').trim(),
+      phone: String(meta.whatsapp || '').replace(/\D/g, ''),
+      email: env.MELHOR_ENVIO_EMAIL || me.email,
+      document: String(meta.cpf || '').replace(/\D/g, ''),
+      address: meta.street,
+      complement: meta.complement || '',
+      number: String(meta.number),
+      district: meta.neighborhood,
+      city: meta.city,
+      state_abbr: String(meta.uf || '').toUpperCase(),
+      country_id: 'BR',
+      postal_code: cleanCep(meta.cep),
+    },
+    products: cart.productsPayload.map((p) => ({ name: PRODUCTS[p.id].name, quantity: p.quantity, unitary_value: PRODUCTS[p.id].price })),
+    volumes: [{
+      height: 6 * Math.min(5, Math.ceil(cart.totalItems / 2)),
+      width: 11,
+      length: 16,
+      weight: Number(cart.productsPayload.reduce((s, p) => s + p.weight * p.quantity, 0).toFixed(2)),
+    }],
+    options: {
+      insurance_value: Number(cart.subtotal.toFixed(2)),
+      receipt: false,
+      own_hand: false,
+      reverse: false,
+      non_commercial: true,
+    },
+    tags: [{ tag, url: null }],
+  };
+
+  if (dryRun) return { dryRun: true, body };
+
+  const res = await fetch(`${base}/api/v2/me/cart`, { method: 'POST', headers, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Melhor Envio recusou o carrinho: ${JSON.stringify(data).slice(0, 300)}`);
+  return { id: data.id, duplicated: false };
+}
+
+export async function handleMpWebhook(query, body, env) {
+  const type = body?.type || query?.type || query?.topic;
+  const paymentId = body?.data?.id || query?.['data.id'] || query?.id;
+  if (!paymentId || (type && type !== 'payment')) return { status: 200, data: { ignored: true } };
+
+  const mpToken = (env.MP_ACCESS_TOKEN || '').trim();
+  const res = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, { headers: { Authorization: `Bearer ${mpToken}` } });
+  if (!res.ok) return { status: 502, data: { error: 'Pagamento não encontrado no Mercado Pago.' } };
+  const pay = await res.json();
+  if (pay.status !== 'approved' || !String(pay.external_reference || '').startsWith('ECO-')) {
+    return { status: 200, data: { ignored: true, status: pay.status } };
+  }
+  try {
+    const out = await createMelhorEnvioCart(pay.metadata || {}, pay.id, env);
+    return { status: 200, data: { ok: true, ...out } };
+  } catch (e) {
+    return { status: 500, data: { error: String(e.message || e) } };
+  }
 }
